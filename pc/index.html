@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="la">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Oratio</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #eef0f6;
+  --ink: #1a2038;
+  --muted: #5b6482;
+  --gold: #8a6420;
+  --btn: #dfe3ef;
+  --btn-active: #cdd3e5;
+  --serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0e1426; --ink: #ece6d6; --muted: #98a0bd; --gold: #d8b25e;
+    --btn: #1a2240; --btn-active: #263058;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1426; --ink: #ece6d6; --muted: #98a0bd; --gold: #d8b25e;
+  --btn: #1a2240; --btn-active: #263058;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--serif);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none; user-select: none;
+  touch-action: manipulation;
+}
+main {
+  height: 100%;
+  display: flex; flex-direction: column;
+  padding: 3vh 6vw 3vh;
+  gap: 2vh;
+}
+.prayer {
+  flex: 0 1 auto;
+  margin: 0;
+  text-align: center;
+  font-size: min(5.1vw, 2.9vh, 24px);
+  line-height: 1.38;
+  font-weight: 500;
+  text-wrap: balance;
+}
+.prayer::before {
+  content: "✠"; display: block; color: var(--gold);
+  font-size: 1.5em; line-height: 1; margin-bottom: .35em;
+}
+.counter {
+  flex: 1 1 0; min-height: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 3vw;
+}
+.step {
+  flex: none;
+  width: min(25vw, 17vh); aspect-ratio: 1;
+  border: 0; border-radius: 50%;
+  background: var(--btn); color: var(--gold);
+  font: 600 min(13vw, 8.5vh)/1 var(--serif);
+  display: grid; place-items: center; padding: 0 0 .08em;
+  cursor: pointer;
+}
+.step:active { background: var(--btn-active); transform: scale(.96); }
+.step:focus-visible, .reset:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.num {
+  flex: 1 1 auto; min-width: 0;
+  text-align: center;
+  font-size: min(24vw, 15vh);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1;
+}
+.reset {
+  flex: none; align-self: center;
+  border: 0; background: none; color: var(--muted);
+  font: italic 500 min(4.6vw, 2.8vh)/1 var(--serif);
+  padding: 1.2vh 6vw; border-radius: 2em; cursor: pointer;
+}
+.reset.armed { color: var(--bg); background: var(--gold); font-style: normal; }
+</style>
+</head>
+<body>
+<main>
+  <p class="prayer">Ave et benedicta sit hora et momentum in quo Filius Dei natus est de purissima Virgine Maria, media nocte, in Bethlehem, in frigore acerbo. In ea hora dignare, obsecro Te, Deus meus, audire orationem meam et concedere desideria mea per merita Salvatoris nostri Iesu Christi et beatissimae Matris. Amen.</p>
+
+  <div class="counter">
+    <button class="step" id="minus" aria-label="Decrease">−</button>
+    <div class="num" id="num" aria-live="polite">0</div>
+    <button class="step" id="plus" aria-label="Increase">+</button>
+  </div>
+
+  <button class="reset" id="reset">Reset</button>
+</main>
+<script>
+(function () {
+  var KEY = "prayer-counter";
+  var n = 0, timer = null;
+  var num = document.getElementById("num");
+  var resetBtn = document.getElementById("reset");
+
+  try { n = parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, String(n)); } catch (e) {} }
+  function render() { num.textContent = n; }
+  function buzz() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} }
+  function disarm() {
+    clearTimeout(timer); timer = null;
+    resetBtn.classList.remove("armed"); resetBtn.textContent = "Reset";
+  }
+  function change(d) { disarm(); n = Math.max(0, n + d); render(); save(); buzz(); }
+
+  document.getElementById("plus").addEventListener("click", function () { change(1); });
+  document.getElementById("minus").addEventListener("click", function () { change(-1); });
+  resetBtn.addEventListener("click", function () {
+    if (!timer) {
+      resetBtn.classList.add("armed"); resetBtn.textContent = "Tap again to reset";
+      timer = setTimeout(disarm, 3000);
+    } else { disarm(); n = 0; render(); save(); }
+  });
+  render();
+})();
+</script>
+</body>
+</html>
