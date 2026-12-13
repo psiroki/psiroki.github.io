@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boostaway sandbox</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
+    font: 12px/1.4 system-ui, sans-serif; color: #e8dcff; }
+  #screen { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #fallback { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #fallback canvas { image-rendering: pixelated; }
+  .overlay { position: fixed; background: rgba(13, 2, 33, .92); border: 1px solid #ff2a6d;
+    border-radius: 6px; box-shadow: 0 0 18px rgba(255, 42, 109, .35); }
+  #panel { top: 8px; left: 8px; width: 300px; max-height: calc(100% - 16px); overflow: auto;
+    padding: 8px 10px; display: none; }
+  #panel.open { display: block; }
+  #panel h3 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #05d9e8; }
+  .row { display: grid; grid-template-columns: 120px 1fr 48px; gap: 6px; align-items: center; }
+  .row input[type=range] { width: 100%; accent-color: #ff2a6d; }
+  .row span { text-align: right; font-variant-numeric: tabular-nums; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  button, input[type=text] { background: #2b1055; color: #fff; border: 1px solid #7a04eb;
+    border-radius: 4px; padding: 3px 8px; font: inherit; }
+  input[type=text] { width: 100px; }
+  #help { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 14px 18px; }
+  #help.hidden { display: none; }
+  #help h2 { margin: 0 0 8px; font-size: 14px; color: #05d9e8; letter-spacing: .06em; }
+  #help table { border-collapse: collapse; }
+  #help th, #help td { text-align: left; padding: 3px 12px 3px 0; vertical-align: top; }
+  #help th { color: #ff71ce; font-weight: 600; border-bottom: 1px solid #4a1a7a; }
+  #help td:first-child { color: #fffb96; white-space: nowrap; }
+  #help .note { margin-top: 10px; color: #a68ccf; font-size: 11px; }
+  kbd { background: #2b1055; border: 1px solid #7a04eb; border-radius: 3px; padding: 0 4px; font: 11px ui-monospace, monospace; }
+  #hint { position: fixed; bottom: 6px; left: 8px; color: #a68ccf; pointer-events: none; text-shadow: 0 0 4px #000; }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<div id="panel" class="overlay"></div>
+<div id="help" class="overlay">
+  <h2>CONTROLS</h2>
+  <table>
+    <tr><th>Action</th><th>Keyboard</th><th>Gamepad (by button position)</th></tr>
+    <tr><td>Move</td><td><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd></td><td>D-pad or left stick</td></tr>
+    <tr><td>Jump</td><td><kbd>Z</kbd> or <kbd>K</kbd></td><td>Bottom face button (Xbox A, Nintendo B)</td></tr>
+    <tr><td>Fire</td><td><kbd>X</kbd> or <kbd>J</kbd></td><td>Left face button (Xbox X, Nintendo Y), or L1</td></tr>
+    <tr><td>Jetpack (hold)</td><td><kbd>C</kbd>, <kbd>L</kbd> or <kbd>Space</kbd></td><td>Right face button (Xbox B, Nintendo A), R1 or R2</td></tr>
+    <tr><td>Drop through</td><td><kbd>↓</kbd> or <kbd>S</kbd></td><td>D-pad down or stick down</td></tr>
+    <tr><td>Back to start</td><td><kbd>R</kbd></td><td>Start</td></tr>
+    <tr><td>This help</td><td><kbd>H</kbd></td><td>Select</td></tr>
+    <tr><td>Tuning panel</td><td><kbd>Tab</kbd></td><td></td></tr>
+    <tr><td>Grid / Info / CRT</td><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></td><td></td></tr>
+    <tr><td>Wide view (harder)</td><td><kbd>4</kbd></td><td></td></tr>
+  </table>
+  <div class="note">Two layouts: arrows + <kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd>, or <kbd>A</kbd><kbd>D</kbd><kbd>S</kbd> + <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd>.
+    Holding the jetpack on the ground lifts you off. After a hit, release and press it again.</div>
+</div>
+<div id="hint"><kbd>H</kbd> controls · <kbd>Tab</kbd> tuning</div>
+<script>
+'use strict';
+
+// ---------------------------------------------------------------------------
+// SquirrelNoise5 by Squirrel Eiserloh (CC-BY 3.0). This port gives exactly
+// the same results as the uint32_t C++ version: all math is done in 32 bits
+// with Math.imul, |0 and >>>.
+// ---------------------------------------------------------------------------
+function sq5(pos, seed) {
+  let m = pos | 0;
+  m = Math.imul(m, 0xd2a80a3f);
+  m = (m + seed) | 0;
+  m ^= m >>> 9;
+  m = (m + 0xa884f197) | 0;
+  m ^= m >>> 11;
+  m = Math.imul(m, 0x6c736f4b);
+  m ^= m >>> 13;
+  m = (m + 0xb79f3abb) | 0;
+  m ^= m >>> 15;
+  m = Math.imul(m, 0x1b56c4f5);
+  m ^= m >>> 17;
+  return m >>> 0;
+}
+function noise3(x, y, z, seed) {
+  return sq5((x + Math.imul(198491317, y) + Math.imul(6542989, z)) | 0, seed);
+}
+const U32 = 4294967296;
+function rand01(x, y, ch, seed) { return noise3(x, y, ch, seed) / U32; }
+// Smooth value noise on the integer lattice (for density "biomes").
+function valueNoise(x, y, ch, seed) {
+  const x0 = Math.floor(x), y0 = Math.floor(y);
+  const fx = x - x0, fy = y - y0;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = rand01(x0, y0, ch, seed), b = rand01(x0 + 1, y0, ch, seed);
+  const c = rand01(x0, y0 + 1, ch, seed), d = rand01(x0 + 1, y0 + 1, ch, seed);
+  return lerp(lerp(a, b, sx), lerp(c, d, sx), sy);
+}
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const snap = (v, s) => Math.round(v / s) * s;
+const snapDown = (v, s) => Math.floor(v / s) * s;
+const approach = (v, target, step) => v < target ? Math.min(v + step, target) : Math.max(v - step, target);
+const mod = (a, n) => ((a % n) + n) % n;
+
+// ---------------------------------------------------------------------------
+// Tuning parameters. All distances in logical pixels, times in seconds.
+// [name, default, min, max, step]
+// ---------------------------------------------------------------------------
+const PARAM_DEFS = [
+  ['Movement', [
+    ['gravity', 1400, 200, 4000, 10],
+    ['maxFall', 520, 100, 1500, 10],
+    ['runSpeed', 200, 50, 500, 5],
+    ['groundAccel', 2200, 200, 8000, 50],
+    ['airAccel', 1100, 0, 8000, 50],
+  ]],
+  ['Jump', [
+    ['jumpSpeed', 420, 0, 1000, 10],
+    ['jumpCut', 0.45, 0, 1, 0.05],      // vy multiplier when the button is released early
+    ['coyoteTime', 0.08, 0, 0.3, 0.01],
+    ['jumpBuffer', 0.1, 0, 0.3, 0.01],
+  ]],
+  ['Jetpack', [
+    ['thrust', 2500, 500, 6000, 50],
+    ['maxRise', 300, 50, 1000, 10],
+    ['fuelTime', 0.9, 0.1, 5, 0.05],
+    ['refuelTime', 0.3, 0.02, 3, 0.02],
+  ]],
+  ['Player combat', [
+    ['bulletSpeed', 620, 100, 1500, 10],
+    ['bulletLife', 1.2, 0.1, 3, 0.05],
+    ['fireCooldown', 0.15, 0.03, 1, 0.01],
+    ['knockbackX', 260, 0, 800, 10],
+    ['knockbackY', 120, 0, 800, 10],
+    ['stunTime', 0.25, 0, 1, 0.05],
+    ['invulnTime', 0.8, 0, 3, 0.05],
+    ['stompBounce', 360, 0, 1000, 10],
+  ]],
+  ['Powerups', [
+    ['cloakTime', 10, 1, 30, 0.5],
+    ['autoAimTime', 12, 1, 30, 0.5],
+    ['autoAimRange', 420, 100, 1000, 10],
+  ]],
+  ['Enemies', [
+    ['walkerSpeed', 50, 0, 300, 5],
+    ['shooterRange', 320, 50, 800, 10],
+    ['shooterEvery', 2.2, 0.3, 6, 0.1],
+    ['shooterBulletSpeed', 110, 20, 500, 5],
+    ['aimerRange', 300, 50, 800, 10],
+    ['aimerEvery', 2.4, 0.3, 6, 0.1],
+    ['aimerBulletSpeed', 100, 20, 500, 5],
+    ['lobberRange', 340, 50, 800, 10],
+    ['lobberEvery', 2.8, 0.3, 6, 0.1],
+    ['lobGravity', 700, 100, 3000, 50],
+    ['enemyBulletLife', 4, 0.5, 10, 0.5],
+  ]],
+  ['World', [
+    ['cellW', 160, 64, 512, 16],
+    ['cellH', 96, 32, 320, 8],
+    ['density', 0.45, 0, 1, 0.01],
+    ['densityVar', 0.3, 0, 1, 0.01],
+    ['densityScale', 6, 1, 40, 1],
+    ['minWidth', 48, 16, 512, 16],
+    ['maxWidth', 128, 16, 512, 16],
+    ['jitterY', 0.6, 0, 1, 0.05],
+    ['footingBlock', 4, 1, 16, 1],
+    ['enemyChance', 0.25, 0, 1, 0.01],        // at the starting height
+    ['enemyPerRow', 0.002, -0.01, 0.01, 0.0005], // change per row climbed (negative: sparser higher up)
+    ['enemyChanceMin', 0.05, 0, 1, 0.01],
+    ['enemyChanceMax', 0.6, 0, 1, 0.01],
+    ['walkerWeight', 4, 0, 10, 1],
+    ['shooterWeight', 2, 0, 10, 1],
+    ['aimerWeight', 2, 0, 10, 1],
+    ['lobberWeight', 1, 0, 10, 1],
+    ['powerupChance', 0.04, 0, 0.5, 0.01],
+    ['cloakWeight', 1, 0, 10, 1],
+    ['autoAimWeight', 1, 0, 10, 1],
+    ['shieldChance', 0.06, 0, 0.5, 0.01],
+    ['shieldHorizontal', 0.5, 0, 1, 0.05],
+    ['shieldMinH', 48, 16, 256, 8],
+    ['shieldMaxH', 112, 16, 256, 8],
+    ['shieldMoveChance', 0.5, 0, 1, 0.05],
+    ['shieldMoveCells', 2, 1, 4, 1],
+    ['shieldSpeed', 0.8, 0.1, 4, 0.05],
+  ]],
+  ['Memory', [
+    ['keepScreens', 5, 3, 15, 1],   // cells are kept within a keepScreens x keepScreens area around the camera
+  ]],
+  ['Display (CRT)', [
+    ['curvature', 0.02, 0, 0.3, 0.01],
+    ['scanlines', 0.65, 0, 1, 0.05],
+    ['glow', 0.3, 0, 1.5, 0.05],
+    ['aberration', 0.4, 0, 2, 0.05],
+    ['vignette', 0.15, 0, 1, 0.05],
+    ['sunBrightness', 0.55, 0, 1, 0.05],
+    ['shieldStyle', 1, 0, 1, 0.05],     // 0 = solid beam, 1 = floating particles
+  ]],
+];
+const WORLD_PARAMS = new Set(PARAM_DEFS.find(g => g[0] === 'World')[1].map(p => p[0]));
+const DEFAULTS = {};
+for (const [, list] of PARAM_DEFS) for (const [n, d] of list) DEFAULTS[n] = d;
+
+const STORE_KEY = 'easyburn.sandbox.v2';
+let P = { ...DEFAULTS };
+let seed = 1337;
+let view = { grid: true, info: false, crt: true, help: true, wide: false };
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+  if (saved) {
+    Object.assign(P, saved.params || {});
+    Object.assign(view, saved.view || {});
+    if (saved.seed !== undefined) seed = saved.seed >>> 0;
+  }
+} catch (e) { /* ignore */ }
+const save = () => localStorage.setItem(STORE_KEY, JSON.stringify({ params: P, seed, view }));
+
+// ---------------------------------------------------------------------------
+// World generation. The world is a grid of cells, each with at most one
+// one-way platform. Every cell is generated from (cx, cy, seed) alone, so it
+// can be computed in any order, and that is what makes the world infinite.
+// ---------------------------------------------------------------------------
+const CH = { PRESENT: 1, WIDTH: 2, X: 3, Y: 4, FORCE: 5, DENSITY: 6, ENEMY: 7, ETYPE: 8, EDIR: 9,
+  SH_PRESENT: 10, SH_X: 11, SH_Y: 12, SH_H: 13, SH_MOVE: 14, SH_AXIS: 15, SH_AMP: 16, SH_PHASE: 17, SH_SIGN: 18,
+  SH_HORIZ: 19, SH_PART: 20, PU: 21, PU_TYPE: 22, PU_X: 23 };
+const ENEMY_TYPES = ['walker', 'shooter', 'aimer', 'lobber'];
+const TILE = 16, PLAT_H = 6;
+const cellCache = new Map();
+
+function pickEnemyType(r) {
+  const w = [P.walkerWeight, P.shooterWeight, P.aimerWeight, P.lobberWeight];
+  const total = w.reduce((a, b) => a + b, 0);
+  if (total <= 0) return null;
+  let t = r * total;
+  for (let i = 0; i < w.length; i++) { if (t < w[i]) return ENEMY_TYPES[i]; t -= w[i]; }
+  return ENEMY_TYPES[w.length - 1];
+}
+
+// Enemy density depends on height: it changes a little with every row, so the
+// change is slow and gradual. A difficulty setting could later add a bias here.
+function enemyChanceAt(cy) {
+  return clamp(P.enemyChance + P.enemyPerRow * -cy, P.enemyChanceMin, P.enemyChanceMax);
+}
+function pickPowerupType(r) {
+  const total = P.cloakWeight + P.autoAimWeight;
+  if (total <= 0) return null;
+  return r * total < P.cloakWeight ? 'cloak' : 'autoaim';
+}
+
+// A cell also holds its runtime state (enemy killed, powerup taken). When the
+// cell is evicted from the cache and later regenerated, that state is gone:
+// the enemy and the powerup come back.
+function genCell(cx, cy) {
+  const r = ch => rand01(cx, cy, ch, seed);
+  if (cx === 0 && cy === 0) {   // start platform: full cell width
+    return { cx, cy, x: 0, y: snapDown(P.cellH * 0.5, 8), w: P.cellW, enemy: null, dir: 1 };
+  }
+  // Guaranteed footing: in each vertical block of K cells of a column,
+  // one row always has a platform. Gap in a column <= 2K - 1 cells.
+  const K = Math.max(1, P.footingBlock | 0);
+  const block = Math.floor(cy / K);
+  const forcedRow = block * K + Math.floor(rand01(cx, block, CH.FORCE, seed) * K);
+  const dens = clamp(P.density + P.densityVar *
+    (valueNoise(cx / P.densityScale, cy / P.densityScale, CH.DENSITY, seed) * 2 - 1), 0, 1);
+  if (cy !== forcedRow && r(CH.PRESENT) >= dens) return null;
+
+  const maxW = Math.max(P.minWidth, P.maxWidth);
+  const w = clamp(snap(lerp(P.minWidth, maxW, r(CH.WIDTH)), TILE), TILE, P.cellW);
+  const x = cx * P.cellW + snapDown(r(CH.X) * (P.cellW - w), TILE);
+  const y = cy * P.cellH + snapDown(r(CH.Y) * P.cellH * P.jitterY, 8);
+  let enemy = null;
+  const nearStart = Math.abs(cx) <= 1 && Math.abs(cy) <= 1;
+  if (!nearStart && w >= 48 && r(CH.ENEMY) < enemyChanceAt(cy)) enemy = pickEnemyType(r(CH.ETYPE));
+  // Powerup sitting on the platform (only on platforms without an enemy)
+  let powerup = null;
+  if (!enemy && !nearStart && r(CH.PU) < P.powerupChance) {
+    const type = pickPowerupType(r(CH.PU_TYPE));
+    if (type) powerup = { type, x: x + 8 + snapDown(r(CH.PU_X) * Math.max(0, w - 16), 8), taken: false };
+  }
+  return { cx, cy, x, y, w, enemy, powerup, dead: false, dir: r(CH.EDIR) < 0.5 ? -1 : 1 };
+}
+function cell(cx, cy) {
+  const k = cx + ',' + cy;
+  let c = cellCache.get(k);
+  if (c === undefined) {
+    c = genCell(cx, cy);
+    cellCache.set(k, c);
+  }
+  return c;
+}
+// Energy shields: a separate layer, at most one per cell. Vertical or
+// horizontal; they stop all bullets but not the player. Some slide back and
+// forth along x or y by a cell or two; their position is a function of time,
+// so it's deterministic.
+const shieldCache = new Map();
+function genShield(cx, cy) {
+  if (Math.abs(cx) <= 1 && Math.abs(cy) <= 1) return null;   // keep the start clear
+  const r = ch => rand01(cx, cy, ch, seed);
+  if (r(CH.SH_PRESENT) >= P.shieldChance) return null;
+  const len = snap(lerp(P.shieldMinH, Math.max(P.shieldMinH, P.shieldMaxH), r(CH.SH_H)), 8);
+  const horiz = r(CH.SH_HORIZ) < P.shieldHorizontal;
+  let x, y;
+  if (horiz) {   // (x, y) is the left end
+    x = cx * P.cellW + snapDown(r(CH.SH_X) * P.cellW - len / 2, 8);
+    y = cy * P.cellH + 8 + snapDown(r(CH.SH_Y) * (P.cellH - 16), 8);
+  } else {       // (x, y) is the top end
+    x = cx * P.cellW + 8 + snapDown(r(CH.SH_X) * (P.cellW - 16), 8);
+    y = cy * P.cellH + snapDown(r(CH.SH_Y) * P.cellH, 8);
+  }
+  const move = r(CH.SH_MOVE) < P.shieldMoveChance;
+  const axis = horiz ? 'x' : 'y';   // a shield slides along its own direction
+  const cells = 1 + Math.floor(r(CH.SH_AMP) * Math.max(1, P.shieldMoveCells | 0));
+  const amp = cells * (axis === 'x' ? P.cellW : P.cellH) * (r(CH.SH_SIGN) < 0.5 ? -1 : 1);
+  // Particles for the floating look: position along the shield, drift speed, wobble
+  const particles = [];
+  for (let i = 0, n = Math.max(6, Math.round(len / 3)); i < n; i++) {
+    const q = k => rand01(i + cx * 1024, cy, CH.SH_PART * 16 + k, seed);
+    particles.push({ u: q(0), sp: (q(1) < 0.5 ? -1 : 1) * (3 + q(2) * 10),
+      f: 0.8 + q(3) * 2, ph: q(4) * Math.PI * 2, big: q(5) < 0.15 });
+  }
+  return { key: cx + ',' + cy, x, y, len, horiz, move, axis, amp,
+    phase: r(CH.SH_PHASE) * Math.PI * 2, particles };
+}
+function shieldAt(cx, cy) {
+  const k = cx + ',' + cy;
+  let s = shieldCache.get(k);
+  if (s === undefined) {
+    s = genShield(cx, cy);
+    shieldCache.set(k, s);
+  }
+  return s;
+}
+// Shields near a rectangle, with their current position (px, py) and their
+// collision rectangle (rx, ry, rw, rh), 4 px thick.
+function shieldsIn(x0, y0, x1, y1) {
+  const m = Math.max(1, P.shieldMoveCells | 0) + 1;
+  const mx = Math.ceil(P.shieldMaxH / P.cellW);
+  const cx0 = Math.floor(x0 / P.cellW) - m - mx, cx1 = Math.floor(x1 / P.cellW) + m + mx;
+  const cy0 = Math.floor((y0 - P.shieldMaxH) / P.cellH) - m, cy1 = Math.floor(y1 / P.cellH) + m;
+  const out = [];
+  for (let cy = cy0; cy <= cy1; cy++)
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const s = shieldAt(cx, cy);
+      if (!s) continue;
+      let px = s.x, py = s.y;
+      if (s.move) {
+        const off = s.amp * (0.5 - 0.5 * Math.cos(s.phase + time * P.shieldSpeed));
+        if (s.axis === 'x') px += off; else py += off;
+      }
+      const rx = s.horiz ? px : px - 2, ry = s.horiz ? py - 2 : py;
+      const rw = s.horiz ? s.len : 4, rh = s.horiz ? 4 : s.len;
+      if (rx <= x1 && rx + rw >= x0 && ry <= y1 && ry + rh >= y0) out.push({ s, px, py, rx, ry, rw, rh });
+    }
+  return out;
+}
+
+// Calls fn(platform) for every platform that might intersect the rectangle.
+function forPlatforms(x0, y0, x1, y1, fn) {
+  const cx0 = Math.floor(x0 / P.cellW), cx1 = Math.floor(x1 / P.cellW);
+  const cy0 = Math.floor((y0 - P.cellH) / P.cellH), cy1 = Math.floor(y1 / P.cellH);
+  for (let cy = cy0; cy <= cy1; cy++)
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const c = cell(cx, cy);
+      if (c) fn(c);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Game state
+// ---------------------------------------------------------------------------
+const PW = 14, PH = 24, EW = 16, EH = 16;
+const player = {};
+let enemies = new Map();     // cell key -> enemy
+let killedCount = 0, takenCount = 0;
+const HEIGHT_START = 1000, HEIGHT_UNIT = 32;   // the number at the start; px per point
+let bestHeight = HEIGHT_START;
+function heightNumber() { return HEIGHT_START + Math.floor((origin.y - player.y) / HEIGHT_UNIT); }
+let bullets = [];
+let shields = [];            // shields near the camera this step, with positions
+let shieldFlash = new Map(); // shield key -> seconds of hit flash left
+let sparks = [];
+let origin = { x: 0, y: 0 };
+let cam = { x: 0, y: 0 };
+let stats = { lastDrop: 0, maxDrop: 0 };
+let time = 0;
+
+function spawn() {
+  const s = cell(0, 0);
+  Object.assign(player, {
+    x: s.x + s.w / 2, y: s.y, vx: 0, vy: 0, face: 1, onGround: true,
+    fuel: 1, jetLocked: false, burning: false, jumping: false,
+    invuln: 0, stun: 0, fireCd: 0, coyote: 0, jumpBuf: 0, apexY: s.y, cloak: 0, autoAim: 0,
+  });
+  origin = { x: player.x, y: player.y };
+  cam = { x: player.x, y: player.y - PH / 2 };
+  bullets = []; sparks = [];
+}
+function regenerate() {
+  cellCache.clear(); shieldCache.clear(); enemies.clear(); shieldFlash.clear();
+  killedCount = takenCount = 0;
+  bestHeight = HEIGHT_START;
+  stats = { lastDrop: 0, maxDrop: 0 };
+  spawn();
+}
+
+// ---------------------------------------------------------------------------
+// Input: keyboard + Gamepad API (standard mapping, buttons by position)
+//   0 bottom, 1 right, 2 left, 3 top, 4 L1, 5 R1, 6 L2, 7 R2,
+//   8 select, 9 start, 12-15 d-pad up/down/left/right
+// ---------------------------------------------------------------------------
+const keys = new Set();
+let prevJump = false, prevStart = false, prevSelect = false;
+let pendingJump = false;
+addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
+  if (e.repeat && !e.code.startsWith('Arrow')) { e.preventDefault(); return; }
+  switch (e.code) {
+    case 'Tab': togglePanel(); e.preventDefault(); return;
+    case 'KeyH': toggleView('help'); break;
+    case 'Digit1': toggleView('grid'); break;
+    case 'Digit2': toggleView('info'); break;
+    case 'Digit3': toggleView('crt'); break;
+    case 'Digit4': toggleView('wide'); resize(); break;
+    case 'KeyR': spawn(); break;
+  }
+  if (e.target instanceof HTMLInputElement) e.target.blur();
+  keys.add(e.code);
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+function readInput() {
+  const k = c => keys.has(c);
+  let left = k('ArrowLeft') || k('KeyA');
+  let right = k('ArrowRight') || k('KeyD');
+  let down = k('ArrowDown') || k('KeyS');
+  let jump = k('KeyZ') || k('KeyK');
+  let fire = k('KeyX') || k('KeyJ');
+  let jet = k('KeyC') || k('KeyL') || k('Space');
+  let start = false, select = false;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const g of pads) {
+    if (!g) continue;
+    const b = i => !!(g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.3));
+    const ax = g.axes[0] || 0, ay = g.axes[1] || 0;
+    left = left || ax < -0.4 || b(14);
+    right = right || ax > 0.4 || b(15);
+    down = down || ay > 0.6 || b(13);
+    jump = jump || b(0);
+    fire = fire || b(2) || b(4);
+    jet = jet || b(1) || b(5) || b(7);
+    start = start || b(9);
+    select = select || b(8);
+  }
+  if (jump && !prevJump) pendingJump = true;
+  if (start && !prevStart) spawn();
+  if (select && !prevSelect) toggleView('help');
+  prevJump = jump; prevStart = start; prevSelect = select;
+  return { left, right, down, jump, fire, jet };
+}
+
+// ---------------------------------------------------------------------------
+// Simulation (fixed step)
+// ---------------------------------------------------------------------------
+const STEP = 1 / 60;
+
+function hitPlayer(srcX) {
+  if (player.invuln > 0) return;
+  const dir = Math.sign(player.x - srcX) || -player.face;
+  player.vx = dir * P.knockbackX;
+  player.vy = -P.knockbackY;
+  player.jetLocked = true;     // jetpack cuts out until the button is pressed again
+  player.jumping = false;
+  player.cloak = 0;            // getting hurt ends the cloak
+  player.invuln = P.invulnTime;
+  player.stun = P.stunTime;
+}
+
+function stepPlayer(dt, inp) {
+  const p = player;
+  if (pendingJump) { p.jumpBuf = P.jumpBuffer; pendingJump = false; }
+  else p.jumpBuf = Math.max(0, p.jumpBuf - dt);
+  p.invuln = Math.max(0, p.invuln - dt);
+  p.stun = Math.max(0, p.stun - dt);
+  p.fireCd = Math.max(0, p.fireCd - dt);
+  p.cloak = Math.max(0, p.cloak - dt);
+  p.autoAim = Math.max(0, p.autoAim - dt);
+  p.coyote = p.onGround ? P.coyoteTime : Math.max(0, p.coyote - dt);
+  const control = p.stun <= 0;
+
+  // Horizontal
+  const dirIn = control ? (inp.right ? 1 : 0) - (inp.left ? 1 : 0) : 0;
+  if (dirIn) p.face = dirIn;
+  const accel = p.onGround ? P.groundAccel : P.airAccel;
+  if (control) p.vx = approach(p.vx, dirIn * P.runSpeed, accel * dt);
+
+  // Drop through (hold down on a platform)
+  if (p.onGround && inp.down && control && !inp.jet) {
+    p.onGround = false; p.coyote = 0; p.y += 1;
+  }
+  // Jump (buffered, with coyote time and variable height)
+  if (p.jumpBuf > 0 && p.coyote > 0 && control) {
+    p.vy = -P.jumpSpeed; p.onGround = false; p.coyote = 0; p.jumpBuf = 0; p.jumping = true;
+  }
+  if (p.jumping && !inp.jump && p.vy < 0) { p.vy *= P.jumpCut; p.jumping = false; }
+  if (p.vy >= 0) p.jumping = false;
+
+  // Jetpack (works from the ground too)
+  if (!inp.jet) p.jetLocked = false;
+  p.burning = inp.jet && !p.jetLocked && p.fuel > 0 && control;
+  if (p.burning) {
+    p.onGround = false; p.jumping = false;
+    p.vy -= P.thrust * dt;
+    if (p.vy < -P.maxRise) p.vy = -P.maxRise;
+    p.fuel = Math.max(0, p.fuel - dt / P.fuelTime);
+  }
+  p.vy = Math.min(p.vy + P.gravity * dt, P.maxFall);
+
+  // Move + one-way platform collision
+  const prevBottom = p.y;
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+  const wasGround = p.onGround;
+  p.onGround = false;
+  if (p.vy >= 0) {
+    let best = null;
+    forPlatforms(p.x - PW / 2, prevBottom - 1, p.x + PW / 2, p.y + 1, c => {
+      if (p.x + PW / 2 > c.x && p.x - PW / 2 < c.x + c.w &&
+          prevBottom <= c.y && p.y >= c.y && (!best || c.y < best.y)) best = c;
+    });
+    if (best) { p.y = best.y; p.vy = 0; p.onGround = true; }
+  }
+  if (p.onGround) {
+    p.fuel = Math.min(1, p.fuel + dt / P.refuelTime);
+    if (!wasGround) {
+      stats.lastDrop = Math.max(0, p.y - p.apexY);
+      stats.maxDrop = Math.max(stats.maxDrop, stats.lastDrop);
+    }
+    p.apexY = p.y;
+  } else {
+    p.apexY = Math.min(p.apexY, p.y);
+  }
+
+  // Fire (horizontal only)
+  if (inp.fire && p.fireCd <= 0 && control) {
+    p.fireCd = P.fireCooldown;
+    p.cloak = 0;               // shooting ends the cloak
+    const bx = p.x + p.face * 10, by = p.y - 13;
+    let vx = p.face * P.bulletSpeed + p.vx * 0.3, vy = 0;
+    const target = p.autoAim > 0 ? autoAimTarget() : null;
+    if (target) {              // auto-aim: straight at the target, at any angle
+      const dx = target.x - bx, dy = (target.y - EH / 2) - by, d = Math.hypot(dx, dy) || 1;
+      vx = dx / d * P.bulletSpeed; vy = dy / d * P.bulletSpeed;
+    }
+    bullets.push({ x: bx, y: by, vx, vy, g: 0, life: P.bulletLife, enemy: false });
+  }
+
+  // Powerup pickup
+  forPlatforms(p.x - PW / 2 - 8, p.y - PH - 16, p.x + PW / 2 + 8, p.y + 16, c => {
+    if (!c.powerup || c.powerup.taken) return;
+    if (overlaps(p.x - PW / 2, p.y - PH, PW, PH, c.powerup.x - 5, c.y - 18, 10, 12)) {
+      c.powerup.taken = true;
+      takenCount++;
+      if (c.powerup.type === 'cloak') p.cloak = P.cloakTime;
+      if (c.powerup.type === 'autoaim') p.autoAim = P.autoAimTime;
+    }
+  });
+  return prevBottom;
+}
+
+// Auto-aim target: the closest enemy within range, on the side the player faces.
+function autoAimTarget() {
+  const p = player, bx = p.x + p.face * 10, by = p.y - 13;
+  let best = null, bestD = P.autoAimRange;
+  for (const e of enemies.values()) {
+    const dx = e.x - bx, dy = (e.y - EH / 2) - by;
+    if (dx * p.face <= 0) continue;
+    const d = Math.hypot(dx, dy);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+
+// Cache eviction: keep the cells in a keepScreens x keepScreens area centered
+// on the camera, forget the rest. Memory stays bounded however far you travel.
+function evictFarCells() {
+  const mx = viewW * P.keepScreens / 2 + P.cellW, my = viewH * P.keepScreens / 2 + P.cellH;
+  for (const cache of [cellCache, shieldCache]) {
+    for (const k of cache.keys()) {
+      const i = k.indexOf(','), cx = +k.slice(0, i), cy = +k.slice(i + 1);
+      if (Math.abs((cx + 0.5) * P.cellW - cam.x) > mx || Math.abs((cy + 0.5) * P.cellH - cam.y) > my) cache.delete(k);
+    }
+  }
+}
+
+function updateEnemyActivation() {
+  const vw = viewW, vh = viewH;
+  const ax0 = cam.x - vw / 2 - P.cellW, ax1 = cam.x + vw / 2 + P.cellW;
+  const ay0 = cam.y - vh / 2 - P.cellH, ay1 = cam.y + vh / 2 + P.cellH;
+  forPlatforms(ax0, ay0, ax1, ay1, c => {
+    if (!c.enemy) return;
+    const k = c.cx + ',' + c.cy;
+    if (c.dead || enemies.has(k)) return;
+    const every = { walker: 1, shooter: P.shooterEvery, aimer: P.aimerEvery, lobber: P.lobberEvery }[c.enemy];
+    enemies.set(k, { key: k, type: c.enemy, plat: c, x: c.x + c.w / 2, y: c.y,
+      dir: c.dir, face: c.dir, aim: c.dir > 0 ? 0 : Math.PI, timer: every * 0.5 });
+  });
+  const m = 3;   // despawn margin in cells
+  for (const [k, e] of enemies) {
+    if (e.x < ax0 - m * P.cellW || e.x > ax1 + m * P.cellW ||
+        e.y < ay0 - m * P.cellH || e.y > ay1 + m * P.cellH) enemies.delete(k);
+  }
+}
+
+function overlaps(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+// Does the segment (x0,y0)-(x1,y1) touch the rectangle? (slab method)
+function segmentHitsRect(x0, y0, x1, y1, rx, ry, rw, rh) {
+  let t0 = 0, t1 = 1;
+  const axes = [[x0, x1 - x0, rx, rx + rw], [y0, y1 - y0, ry, ry + rh]];
+  for (const [p, d, lo, hi] of axes) {
+    if (Math.abs(d) < 1e-9) {
+      if (p < lo || p > hi) return false;
+    } else {
+      let a = (lo - p) / d, b = (hi - p) / d;
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      if (t0 > t1) return false;
+    }
+  }
+  return true;
+}
+
+const ENEMY_BULLET_COLOR = { shooter: '#ff71ce', aimer: '#39ff14', lobber: '#b967ff' };
+function enemyFire(e, vx, vy, g, size, y) {
+  bullets.push({ x: e.x + (g ? 0 : e.face * 9), y, vx, vy, g, size, life: P.enemyBulletLife,
+    enemy: true, color: ENEMY_BULLET_COLOR[e.type] });
+}
+
+function stepEnemies(dt, prevBottom) {
+  const p = player;
+  for (const [k, e] of enemies) {
+    const ey = e.y - EH / 2;
+    const dx = p.x - e.x, dy = (p.y - PH / 2) - ey;
+    const dist = Math.hypot(dx, dy);
+    let inRange = false, every = 1;
+    switch (e.type) {
+      case 'walker': {
+        e.x += e.dir * P.walkerSpeed * dt;
+        const lo = e.plat.x + EW / 2, hi = e.plat.x + e.plat.w - EW / 2;
+        if (e.x < lo) { e.x = lo; e.dir = 1; }
+        if (e.x > hi) { e.x = hi; e.dir = -1; }
+        e.face = e.dir;
+        break;
+      }
+      case 'shooter':   // horizontal shots
+        inRange = Math.abs(dx) < P.shooterRange && Math.abs(dy) < 80; every = P.shooterEvery; break;
+      case 'aimer':     // shoots straight at the player, any angle
+        inRange = dist < P.aimerRange; every = P.aimerEvery;
+        if (inRange) e.aim = Math.atan2(dy, dx);
+        break;
+      case 'lobber':    // throws in an arc
+        inRange = dist < P.lobberRange; every = P.lobberEvery; break;
+    }
+    if (p.cloak > 0) inRange = false;   // cloaked: they don't see you, so they don't shoot
+    // Only enemies on screen fire: you never get shot by something you can't see
+    if (Math.abs(e.x - cam.x) > viewW / 2 - 8 || Math.abs(ey - cam.y) > viewH / 2 - 8) inRange = false;
+    if (inRange) e.face = Math.sign(dx) || e.face;
+    if (e.type !== 'walker') {
+      e.timer -= dt;
+      if (e.timer <= 0) {
+        e.timer = every;
+        if (inRange) {
+          if (e.type === 'shooter') {
+            enemyFire(e, e.face * P.shooterBulletSpeed, 0, 0, 6, ey);
+          } else if (e.type === 'aimer') {
+            enemyFire(e, Math.cos(e.aim) * P.aimerBulletSpeed, Math.sin(e.aim) * P.aimerBulletSpeed, 0, 6, ey);
+          } else {
+            const sy = e.y - EH;
+            const T = clamp(0.5 + Math.abs(dx) / 400, 0.6, 1.6);   // flight time
+            const ty = p.y - PH / 2 - sy;
+            enemyFire(e, dx / T, ty / T - 0.5 * P.lobGravity * T, P.lobGravity, 7, sy);
+          }
+        }
+      }
+    }
+    // Player contact: stomp or get hit
+    if (overlaps(p.x - PW / 2, p.y - PH, PW, PH, e.x - EW / 2, e.y - EH, EW, EH)) {
+      if (p.vy > 0 && prevBottom <= e.y - EH + 6) {
+        killEnemy(k);
+        p.vy = -P.stompBounce;
+      } else {
+        hitPlayer(e.x);
+      }
+    }
+  }
+}
+function killEnemy(k) {
+  const e = enemies.get(k);
+  if (e) e.plat.dead = true;
+  enemies.delete(k);
+  killedCount++;
+}
+
+function stepBullets(dt) {
+  const p = player;
+  for (const b of bullets) {
+    const x0 = b.x, y0 = b.y;
+    b.vy += b.g * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.life -= dt;
+    if (b.life <= 0) continue;
+    // Shields: test the whole path of this step against the shield's rectangle
+    // (grown by the bullet's size), so fast bullets can't skip through.
+    const half = b.enemy ? b.size / 2 : 4;
+    let blocked = false;
+    for (const sh of shields) {
+      if (segmentHitsRect(x0, y0, b.x, b.y, sh.rx - half, sh.ry - half, sh.rw + 2 * half, sh.rh + 2 * half)) {
+        blocked = true;
+        shieldFlash.set(sh.s.key, 0.15);
+        if (sh.s.horiz) {
+          const n = -Math.sign(b.vy) || -1;
+          sparks.push({ x: b.x, y: sh.py + n * 3, life: 0.18, nx: 0, ny: n });
+        } else {
+          const n = -Math.sign(b.vx) || 1;
+          sparks.push({ x: sh.px + n * 3, y: b.y, life: 0.18, nx: n, ny: 0 });
+        }
+        break;
+      }
+    }
+    if (blocked) { b.life = 0; continue; }
+    if (b.enemy) {
+      const h = b.size / 2;
+      if (p.invuln <= 0 && overlaps(p.x - PW / 2, p.y - PH, PW, PH, b.x - h, b.y - h, b.size, b.size)) {
+        hitPlayer(b.x - b.vx);
+        b.life = 0;
+      }
+    } else {
+      for (const [k, e] of enemies) {
+        if (segmentHitsRect(x0, y0, b.x, b.y, e.x - EW / 2 - 2, e.y - EH - 2, EW + 4, EH + 4)) {
+          killEnemy(k); b.life = 0; break;
+        }
+      }
+    }
+  }
+  bullets = bullets.filter(b => b.life > 0);
+}
+
+function step(dt, inp) {
+  time += dt;
+  const vw = viewW, vh = viewH;
+  shields = shieldsIn(cam.x - vw / 2 - P.cellW, cam.y - vh / 2 - P.cellH,
+                      cam.x + vw / 2 + P.cellW, cam.y + vh / 2 + P.cellH);
+  for (const [k, t] of shieldFlash) { if (t - dt <= 0) shieldFlash.delete(k); else shieldFlash.set(k, t - dt); }
+  for (const s of sparks) s.life -= dt;
+  sparks = sparks.filter(s => s.life > 0);
+  const prevBottom = stepPlayer(dt, inp);
+  bestHeight = Math.max(bestHeight, heightNumber());
+  stepEnemies(dt, prevBottom);
+  stepBullets(dt);
+  // Camera: follow with a little look-ahead
+  const t = Math.min(1, dt * 6);
+  cam.x += (player.x + player.face * 40 - cam.x) * t;
+  cam.y += (player.y - PH / 2 - cam.y) * t;
+}
+
+// ---------------------------------------------------------------------------
+// Rendering, stage 1: draw the game into a low-res canvas at the logical
+// resolution (largest integer divisor of the screen that still leaves room
+// for a 640x480 rectangle).
+// ---------------------------------------------------------------------------
+const low = document.createElement('canvas');
+const ctx = low.getContext('2d');
+
+// Synthwave palette
+const C = {
+  skyTop: '#0d0221', skyBottom: '#2b1055', grid: 'rgba(255, 42, 109, 0.28)',
+  gridOrigin: 'rgba(5, 217, 232, 0.45)', plat: '#05d9e8', platFill: 'rgba(5, 217, 232, 0.18)',
+  start: '#fffb96', player: '#e8eef5', visor: '#15112b', visorGlint: '#7df9ff',
+  pack: '#8a90a2', gun: '#4a4f60', danger: '#ff2a6d', cloak: '#c3a6ff', autoAim: '#fffb96',
+  walker: '#ff8c00', shooter: '#ff71ce', aimer: '#39ff14', lobber: '#b967ff',
+  bullet: '#fffb96', text: '#05d9e8', textShadow: '#ff2a6d',
+};
+
+// Stars on a repeating tile, from the noise function
+const STAR_TILE = 512;
+const stars = Array.from({ length: 90 }, (_, i) => ({
+  x: rand01(i, 0, 100, 7) * STAR_TILE, y: rand01(i, 1, 100, 7) * STAR_TILE,
+  b: 0.3 + 0.7 * rand01(i, 2, 100, 7), big: rand01(i, 3, 100, 7) < 0.12,
+}));
+
+// Setting sun, with stripes cut out of its lower half
+const sun = document.createElement('canvas');
+(function drawSun() {
+  const R = 72;
+  sun.width = sun.height = R * 2;
+  const s = sun.getContext('2d');
+  const g = s.createLinearGradient(0, 0, 0, R * 2);
+  g.addColorStop(0, '#ff7b4a'); g.addColorStop(0.45, '#e8294f'); g.addColorStop(1, '#8a0f5c');
+  s.fillStyle = g;
+  s.beginPath(); s.arc(R, R, R, 0, Math.PI * 2); s.fill();
+  s.globalCompositeOperation = 'destination-out';
+  for (let i = 0, y = R + 6; y < R * 2; i++) {
+    const h = 2 + i;
+    s.fillRect(0, y, R * 2, h);
+    y += h + 7 - i;
+  }
+})();
+
+// Everything in render() is in view coordinates (world pixels relative to the
+// view's top-left corner, viewW x viewH). R() maps them onto the low-res canvas
+// with the zoom and snaps them to whole canvas pixels.
+function R(x, y, w, h) {
+  ctx.fillRect(Math.round(x * zoom), Math.round(y * zoom), Math.max(1, Math.round(w * zoom)), Math.max(1, Math.round(h * zoom)));
+}
+function font(px, bold) { ctx.font = `${bold ? 'bold ' : ''}${Math.round(px * zoom)}px ui-monospace, monospace`; }
+function text(str, x, y) { ctx.fillText(str, Math.round(x * zoom), Math.round(y * zoom)); }
+
+function render() {
+  const vw = viewW, vh = viewH;
+  const ox = Math.round(cam.x - vw / 2), oy = Math.round(cam.y - vh / 2);
+
+  // Sky
+  const sky = ctx.createLinearGradient(0, 0, 0, low.height);
+  sky.addColorStop(0, C.skyTop); sky.addColorStop(1, C.skyBottom);
+  ctx.fillStyle = sky;
+  R(0, 0, vw, vh);
+
+  // Stars (slow parallax)
+  const sx0 = mod(-cam.x * 0.08, STAR_TILE), sy0 = mod(-cam.y * 0.08, STAR_TILE);
+  for (let tx = -STAR_TILE; tx < vw + STAR_TILE; tx += STAR_TILE)
+    for (let ty = -STAR_TILE; ty < vh + STAR_TILE; ty += STAR_TILE)
+      for (const st of stars) {
+        const x = Math.round(st.x + sx0 + tx), y = Math.round(st.y + sy0 + ty);
+        if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
+        ctx.fillStyle = `rgba(255, 240, 255, ${st.b})`;
+        R(x, y, st.big ? 2 : 1, st.big ? 2 : 1);
+      }
+
+  // Sun: low on the horizon, its bottom edge almost touching the bottom of the screen
+  const sunX = Math.round(vw / 2 - sun.width / 2), sunTop = vh - sun.height - 4;
+  ctx.fillStyle = sky;   // hide the stars behind the sun
+  ctx.beginPath();
+  ctx.arc((sunX + sun.width / 2) * zoom, (sunTop + sun.height / 2) * zoom, sun.width / 2 * zoom, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = P.sunBrightness;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sun, Math.round(sunX * zoom), Math.round(sunTop * zoom), Math.round(sun.width * zoom), Math.round(sun.height * zoom));
+  ctx.globalAlpha = 1;
+
+  // World grid (one line per cell)
+  if (view.grid) {
+    ctx.fillStyle = C.grid;
+    for (let x = Math.floor(ox / P.cellW) * P.cellW; x < ox + vw; x += P.cellW) R(x - ox, 0, 1, vh);
+    for (let y = Math.floor(oy / P.cellH) * P.cellH; y < oy + vh; y += P.cellH) R(0, y - oy, vw, 1);
+    ctx.fillStyle = C.gridOrigin;
+    R(-ox, 0, 1, vh);
+    R(0, -oy, vw, 1);
+  }
+
+  // Platforms
+  forPlatforms(ox, oy, ox + vw, oy + vh + PLAT_H, c => {
+    const x = c.x - ox, y = c.y - oy;
+    const start = c.cx === 0 && c.cy === 0;
+    ctx.fillStyle = C.platFill;
+    R(x, y, c.w, PLAT_H);
+    ctx.fillStyle = start ? C.start : C.plat;
+    R(x, y, c.w, 2);
+    R(x, y, 1, PLAT_H);
+    R(x + c.w - 1, y, 1, PLAT_H);
+  });
+
+  // Energy shields: emitters at both ends, and between them a blend of two
+  // looks: a solid shimmering beam (shieldStyle 0) and calmly floating
+  // particles (shieldStyle 1).
+  const style = clamp(P.shieldStyle, 0, 1);
+  for (const sh of shields) {
+    const s = sh.s, L = s.len;
+    if (sh.rx - ox > vw + 8 || sh.rx + sh.rw - ox < -8 || sh.ry - oy > vh + 8 || sh.ry + sh.rh - oy < -8) continue;
+    const x = Math.round(sh.px - ox), y = Math.round(sh.py - oy);
+    // a rectangle in shield space: u along the shield, v across it
+    const rect = (u, v, lu, lv) => s.horiz ? R(x + u, y + v, lu, lv) : R(x + v, y + u, lv, lu);
+    const flash = shieldFlash.has(s.key) ? 1 : 0;
+    ctx.fillStyle = `rgba(125, 249, 255, ${(0.14 * (1 - style) + 0.05 * style) + 0.25 * flash})`;
+    rect(0, -3, L, 7);
+    if (style < 1) {
+      for (let u = 0; u < L; u += 4) {
+        const a = (0.55 + 0.35 * Math.sin(time * 14 + (u + sh.px + sh.py) * 0.35) + 0.4 * flash) * (1 - style);
+        ctx.fillStyle = `rgba(200, 255, 255, ${clamp(a, 0, 1)})`;
+        rect(u, -1, Math.min(4, L - u), 2);
+      }
+    }
+    if (style > 0) {
+      for (const pt of s.particles) {
+        const u = Math.floor(mod(pt.u * L + time * pt.sp, L));
+        const v = Math.round(Math.sin(time * pt.f + pt.ph) * 2.5);
+        const a = (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * pt.f * 1.7 + pt.ph * 2)) + 0.5 * flash) * style;
+        ctx.fillStyle = `rgba(210, 255, 255, ${clamp(a, 0, 1)})`;
+        rect(u, v, pt.big ? 2 : 1, pt.big ? 2 : 1);
+      }
+    }
+    ctx.fillStyle = '#7df9ff';
+    rect(-3, -3, 3, 7);
+    rect(L, -3, 3, 7);
+  }
+  ctx.fillStyle = '#ffffff';
+  for (const s of sparks) {
+    const k = 1 - s.life / 0.18, x = Math.round(s.x - ox), y = Math.round(s.y - oy);
+    const d = Math.round(2 + k * 6), e = Math.round(d * 1.3);
+    // three sparks flying back from the shield, along its normal (nx, ny)
+    R(x + s.nx * d - s.ny * d, y + s.ny * d - s.nx * d, 1, 1);
+    R(x + s.nx * d + s.ny * d, y + s.ny * d + s.nx * d, 1, 1);
+    R(x + s.nx * e, y + s.ny * e, 1, 1);
+  }
+
+  // Powerups on platforms, bobbing capsules:
+  //   cloak: lavender, with a blinking eye slit; auto-aim: yellow, with a crosshair
+  forPlatforms(ox - 16, oy - 32, ox + vw + 16, oy + vh + 32, c => {
+    if (!c.powerup || c.powerup.taken) return;
+    const x = Math.round(c.powerup.x - 5 - ox);
+    const y = Math.round(c.y - 18 - oy + Math.sin(time * 3 + c.cx) * 2);
+    const col = c.powerup.type === 'cloak' ? C.cloak : C.autoAim;
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = col;
+    R(x - 2, y - 2, 14, 14);
+    ctx.globalAlpha = 1;
+    R(x, y, 10, 10);
+    ctx.fillStyle = C.skyTop;
+    if (c.powerup.type === 'cloak') {
+      R(x + 2, y + 4, 6, 2);
+      if (Math.floor(time * 4) % 2) { ctx.fillStyle = '#ffffff'; R(x + 4, y + 4, 2, 2); }
+    } else {
+      R(x + 4, y + 1, 2, 8);
+      R(x + 1, y + 4, 8, 2);
+      if (Math.floor(time * 4) % 2) { ctx.fillStyle = '#ffffff'; R(x + 4, y + 4, 2, 2); }
+    }
+  });
+
+  // Enemies
+  for (const e of enemies.values()) {
+    const x = Math.round(e.x - EW / 2 - ox), y = Math.round(e.y - EH - oy);
+    ctx.fillStyle = C[e.type];
+    R(x, y, EW, EH);
+    ctx.fillStyle = C.skyTop;
+    R(x + (e.face > 0 ? 10 : 3), y + 4, 3, 3);   // eye
+    ctx.fillStyle = C[e.type];
+    if (e.type === 'shooter') {
+      R(e.face > 0 ? x + EW : x - 5, y + 7, 5, 3);
+    } else if (e.type === 'aimer') {
+      const cx = x + EW / 2, cy = y + EH / 2;
+      for (let i = 8; i <= 12; i++)
+        R(Math.round(cx + Math.cos(e.aim) * i) - 1, Math.round(cy + Math.sin(e.aim) * i) - 1, 2, 2);
+    } else if (e.type === 'lobber') {
+      R(x + 3, y - 4, EW - 6, 4);   // hat
+    }
+  }
+
+  // Bullets
+  for (const b of bullets) {
+    if (b.enemy) {
+      ctx.fillStyle = b.color;
+      const h = b.size / 2;
+      R(Math.round(b.x - h - ox), Math.round(b.y - h - oy), b.size, b.size);
+    } else if (b.vy === 0) {
+      ctx.fillStyle = C.bullet;
+      R(Math.round(b.x - 4 - ox), Math.round(b.y - 1 - oy), 8, 2);
+    } else {   // angled (auto-aim): a short streak along the direction of travel
+      ctx.fillStyle = C.bullet;
+      const sp = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / sp, uy = b.vy / sp;
+      for (let i = 0; i < 4; i++)
+        R(Math.round(b.x - ux * i * 2 - 1 - ox), Math.round(b.y - uy * i * 2 - 1 - oy), 2, 2);
+    }
+  }
+
+  // Player
+  const p = player;
+  const px = Math.round(p.x - PW / 2 - ox), py = Math.round(p.y - PH - oy);
+  if (p.burning) {
+    const flick = 6 + ((time * 60) % 4 < 2 ? 3 : 0);
+    ctx.fillStyle = '#ff9e4a';
+    R(px + (p.face > 0 ? 1 : PW - 5), py + PH - 6, 4, flick);
+    ctx.fillStyle = '#fffb96';
+    R(px + (p.face > 0 ? 2 : PW - 4), py + PH - 6, 2, flick - 3);
+  }
+  if (!(p.invuln > 0 && Math.floor(time * 20) % 2)) {
+    // Cloaked: faint and shimmering; blinks during the last 2 seconds
+    if (p.cloak > 0) {
+      const ending = p.cloak < 2 && Math.floor(time * 8) % 2;
+      ctx.globalAlpha = ending ? 0.8 : 0.28 + 0.1 * Math.sin(time * 9);
+    }
+    ctx.fillStyle = C.pack;
+    R(px + (p.face > 0 ? 0 : PW - 6), py + 8, 6, 12);
+    ctx.fillStyle = C.player;
+    R(px + 2, py, PW - 4, PH);
+    ctx.fillStyle = C.visor;
+    R(px + (p.face > 0 ? PW - 7 : 2), py + 3, 5, 5);
+    ctx.fillStyle = C.visorGlint;
+    R(px + (p.face > 0 ? PW - 4 : 3), py + 4, 1, 1);
+    ctx.fillStyle = C.gun;
+    R(p.face > 0 ? px + PW - 2 : px - 4, py + 11, 6, 2);
+    ctx.globalAlpha = 1;
+  }
+
+  // Fuel bar (next to the player, only while not full) and cloak timer above it
+  if (p.fuel < 1) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    R(px - 2, py - 6, PW + 4, 3);
+    ctx.fillStyle = p.fuel > 0.25 ? C.plat : C.danger;
+    R(px - 2, py - 6, Math.round((PW + 4) * p.fuel), 3);
+  }
+  let barY = py - 10;
+  for (const [left, total, col] of [[p.cloak, P.cloakTime, C.cloak], [p.autoAim, P.autoAimTime, C.autoAim]]) {
+    if (left <= 0) continue;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    R(px - 2, barY, PW + 4, 2);
+    ctx.fillStyle = col;
+    R(px - 2, barY, Math.round((PW + 4) * left / total), 2);
+    barY -= 4;
+  }
+
+  // Auto-aim: corner brackets around the current target
+  if (p.autoAim > 0) {
+    const t = autoAimTarget();
+    if (t) {
+      const x = Math.round(t.x - EW / 2 - ox) - 3, y = Math.round(t.y - EH - oy) - 3, s = EW + 6;
+      ctx.fillStyle = C.autoAim;
+      for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + s - 1, y, -1, 1], [x, y + s - 1, 1, -1], [x + s - 1, y + s - 1, -1, -1]]) {
+        R(Math.min(cx, cx + dx * 3), cy, 4, 1);
+        R(cx, Math.min(cy, cy + dy * 3), 1, 4);
+      }
+    }
+  }
+
+  // The numbers in the corner: current height, and below it the best height
+  // reached. Sideways travel doesn't count. The start is 1000, so falling a bit
+  // below it doesn't show a discouraging negative number.
+  const dx = p.x - origin.x, up = origin.y - p.y;
+  const num = heightNumber();
+  font(20, true);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+  ctx.fillStyle = C.textShadow;   // kept away from the corner, which the CRT curve bends
+  text(String(num), vw - 22, 18);
+  ctx.fillStyle = C.text;
+  text(String(num), vw - 24, 16);
+  font(12, true);
+  const bestText = String(bestHeight);
+  ctx.fillStyle = C.shooter;
+  text(bestText, vw - 24, 40);
+  // small up-pointing triangle before the best height
+  const tx = vw - 24 - Math.ceil(ctx.measureText(bestText).width / zoom) - 9;
+  for (let i = 0; i < 4; i++) R(tx + 3 - i, 42 + i, 1 + i * 2, 1);
+
+  if (view.info) {
+    font(10, false);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#e8dcff';
+    const lines = [
+      `fps ${fps.toFixed(0)}  view ${Math.round(vw)}x${Math.round(vh)}${view.wide ? ' (wide)' : ''}  canvas ${low.width}x${low.height}  zoom ${zoom.toFixed(3)}  scale ${scale}`,
+      `seed ${seed}  pos ${p.x.toFixed(0)},${p.y.toFixed(0)}  v ${p.vx.toFixed(0)},${p.vy.toFixed(0)}`,
+      `right ${(dx / 32).toFixed(1)}  up ${(up / 32).toFixed(1)}`,
+      `fuel ${(p.fuel * 100).toFixed(0)}%  last drop ${stats.lastDrop.toFixed(0)}px  max drop ${stats.maxDrop.toFixed(0)}px`,
+      `cells ${cellCache.size}+${shieldCache.size}  enemies ${enemies.size}  killed ${killedCount}  bullets ${bullets.length}  shields ${shields.length}`,
+      `enemy chance here ${(enemyChanceAt(Math.floor(p.y / P.cellH)) * 100).toFixed(1)}%  cloak ${p.cloak.toFixed(1)}s  auto-aim ${p.autoAim.toFixed(1)}s  powerups taken ${takenCount}`,
+    ];
+    lines.forEach((l, i) => text(l, 20, 16 + i * 12));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rendering, stage 2: scale the low-res image up to the screen with WebGL,
+// applying the CRT effect at full resolution (pillow distortion, scanlines,
+// glow, chromatic aberration, vignette).
+// ---------------------------------------------------------------------------
+const screenCanvas = document.getElementById('screen');
+const gl = screenCanvas.getContext('webgl', { antialias: false, alpha: false });
+let scale = 1, area = { x: 0, y: 0, w: 1, h: 1 };
+let glProg = null, glTex = null, U = {};
+
+const VS = `attribute vec2 aPos; varying vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+const FS = `precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uLogical;
+uniform float uScale, uLines, uCurve, uScan, uGlow, uAberr, uVignette;
+varying vec2 vUv;
+// "Sharp bilinear": each logical pixel stays a solid block and only its edges
+// are blended. With the whole-number scale this is plain nearest-neighbor on a
+// flat screen; it keeps pixels clean where the curvature bends the image.
+vec3 px(vec2 uv) {
+  vec2 texel = uv * uLogical;
+  vec2 d = fract(texel) - 0.5;
+  float range = max(0.0, 0.5 - 0.5 / uScale);
+  vec2 f = (d - clamp(d, -range, range)) * uScale + 0.5;
+  return texture2D(uTex, (floor(texel) + f) / uLogical).rgb;
+}
+vec3 soft(vec2 uv) { return texture2D(uTex, uv).rgb; }
+void main() {
+  vec2 c = vUv * 2.0 - 1.0;
+  c *= 1.0 + uCurve * (c.yx * c.yx);                 // pillow distortion
+  vec2 uv = c * 0.5 + 0.5;
+  vec2 edge = smoothstep(0.0, 0.004, uv) * smoothstep(0.0, 0.004, 1.0 - uv);
+  float inside = edge.x * edge.y;
+  vec2 ab = vec2(uAberr / uLogical.x, 0.0);
+  vec3 col = vec3(px(uv + ab).r, px(uv).g, px(uv - ab).b);
+  vec2 t = 1.0 / uLogical;
+  vec3 g = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7853982;
+    vec2 d = vec2(cos(a), sin(a));
+    g += soft(uv + d * t * 1.5) + soft(uv + d * t * 3.5) * 0.6;
+  }
+  col += g / 12.8 * uGlow * 0.7;
+  float f = fract(uv.y * uLines);
+  float s = 0.5 - 0.5 * cos(f * 6.2831853);
+  col *= mix(1.0, 0.3 + 0.7 * s, uScan) * (1.0 + 0.35 * uScan);
+  col *= 1.0 - uVignette * dot(c, c) * 0.3;
+  gl_FragColor = vec4(col * inside, 1.0);
+}`;
+
+function initGL() {
+  if (!gl) return false;
+  const sh = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  glProg = gl.createProgram();
+  gl.attachShader(glProg, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(glProg, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(glProg);
+  if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(glProg));
+  gl.useProgram(glProg);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(glProg, 'aPos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  glTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, glTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  for (const n of ['uTex', 'uLogical', 'uScale', 'uLines', 'uCurve', 'uScan', 'uGlow', 'uAberr', 'uVignette'])
+    U[n] = gl.getUniformLocation(glProg, n);
+  return true;
+}
+
+let useGL = false;
+try { useGL = initGL(); } catch (e) { console.error(e); useGL = false; }
+if (!useGL) {   // fallback: show the low-res canvas, scaled by CSS, no CRT effect
+  screenCanvas.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'fallback';
+  wrap.appendChild(low);
+  document.body.prepend(wrap);
+}
+
+// Two separate things:
+//  - Pixel size (the low-res look): the game is rendered into a low-res canvas,
+//    the screen divided by the largest whole number k that still leaves room
+//    for 640x480. It's scaled up by exactly k, and the CRT effect runs at
+//    native resolution.
+//  - How much of the world is visible: by default the smallest area with the
+//    screen's aspect ratio that contains 640x480 world pixels (640x480 on 4:3,
+//    853x480 on 16:9). The world is drawn into the canvas with a zoom to fit, so
+//    every resolution shows the same amount and the game is equally hard. "Wide
+//    view" (key 4) uses zoom 1 instead: bigger screens show more, which is harder.
+let zoom = 1, viewW = 640, viewH = 480;
+function resize() {
+  const dpr = devicePixelRatio || 1;
+  const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+  const k = Math.max(1, Math.min(Math.floor(W / 640), Math.floor(H / 480)));
+  low.width = Math.floor(W / k);
+  low.height = Math.floor(H / k);
+  if (view.wide) zoom = 1;
+  else zoom = low.width / low.height >= 4 / 3 ? low.height / 480 : low.width / 640;
+  viewW = low.width / zoom;
+  viewH = low.height / zoom;
+  scale = k;
+  area = { w: low.width * k, h: low.height * k };
+  area.x = Math.floor((W - area.w) / 2);
+  area.y = Math.floor((H - area.h) / 2);
+  if (useGL) {
+    screenCanvas.width = W;
+    screenCanvas.height = H;
+  } else {
+    low.style.width = (area.w / dpr) + 'px';
+    low.style.height = (area.h / dpr) + 'px';
+  }
+}
+addEventListener('resize', resize);
+
+function present() {
+  if (!useGL) return;
+  gl.viewport(0, 0, screenCanvas.width, screenCanvas.height);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.viewport(area.x, area.y, area.w, area.h);
+  gl.bindTexture(gl.TEXTURE_2D, glTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, low);
+  const on = view.crt ? 1 : 0;
+  gl.uniform1i(U.uTex, 0);
+  gl.uniform2f(U.uLogical, low.width, low.height);
+  gl.uniform1f(U.uScale, scale);
+  // Scanlines: one per logical pixel row when each row is at least 2 screen
+  // pixels tall. Below that, a line every 2 screen pixels, at about a third of
+  // the strength, so they don't cut through single-pixel details.
+  const perRow = scale >= 2;
+  gl.uniform1f(U.uLines, perRow ? low.height : area.h / 2);
+  gl.uniform1f(U.uCurve, on * P.curvature);
+  gl.uniform1f(U.uScan, on * P.scanlines * (perRow ? 1 : 0.35));
+  gl.uniform1f(U.uGlow, on * P.glow);
+  gl.uniform1f(U.uAberr, on * P.aberration);
+  gl.uniform1f(U.uVignette, on * P.vignette);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---------------------------------------------------------------------------
+// Overlays: help and tuning panel
+// ---------------------------------------------------------------------------
+const helpEl = document.getElementById('help');
+function toggleView(name) {
+  view[name] = !view[name];
+  applyView();
+  save();
+}
+function applyView() { helpEl.classList.toggle('hidden', !view.help); }
+
+const panel = document.getElementById('panel');
+function togglePanel() { panel.classList.toggle('open'); }
+function decimals(step) { const s = String(step); return s.includes('.') ? s.split('.')[1].length : 0; }
+function buildPanel() {
+  panel.innerHTML = '';
+  const seedRow = document.createElement('div');
+  seedRow.className = 'btns';
+  seedRow.innerHTML = `<label>Seed <input type="text" id="seed" value="${seed}"></label>
+    <button id="newSeed">New seed</button>`;
+  panel.appendChild(seedRow);
+  for (const [group, list] of PARAM_DEFS) {
+    const h = document.createElement('h3');
+    h.textContent = group + (group === 'World' ? ' (regenerates)' : '');
+    panel.appendChild(h);
+    for (const [name, , min, max, step] of list) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const label = document.createElement('label'); label.textContent = name;
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'range', min, max, step, value: P[name] });
+      const val = document.createElement('span');
+      const show = () => val.textContent = Number(P[name]).toFixed(decimals(step));
+      show();
+      input.addEventListener('input', () => {
+        P[name] = Number(input.value); show(); save();
+        if (WORLD_PARAMS.has(name)) regenerate();
+      });
+      row.append(label, input, val);
+      panel.appendChild(row);
+    }
+  }
+  const btns = document.createElement('div');
+  btns.className = 'btns';
+  btns.innerHTML = `<button id="copy">Copy JSON</button><button id="reset">Reset defaults</button>`;
+  panel.appendChild(btns);
+
+  panel.querySelector('#seed').addEventListener('change', e => {
+    seed = (parseInt(e.target.value, 10) || 0) >>> 0; e.target.value = seed; save(); regenerate();
+  });
+  panel.querySelector('#newSeed').addEventListener('click', () => {
+    seed = (Math.random() * U32) >>> 0; save(); buildPanel(); regenerate();
+  });
+  panel.querySelector('#copy').addEventListener('click', e => {
+    navigator.clipboard.writeText(JSON.stringify({ seed, params: P }, null, 2))
+      .then(() => { e.target.textContent = 'Copied'; setTimeout(() => e.target.textContent = 'Copy JSON', 1200); });
+  });
+  panel.querySelector('#reset').addEventListener('click', () => {
+    P = { ...DEFAULTS }; save(); buildPanel(); regenerate();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+let fps = 60, last = performance.now(), acc = 0, activationTick = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  fps = lerp(fps, 1 / Math.max(dt, 1e-3), 0.05);
+  acc += dt;
+  const inp = readInput();
+  while (acc >= STEP) {
+    if ((activationTick & 7) === 0) updateEnemyActivation();
+    if (activationTick % 60 === 0) evictFarCells();
+    activationTick++;
+    step(STEP, inp);
+    acc -= STEP;
+  }
+  render();
+  present();
+  requestAnimationFrame(frame);
+}
+
+resize();
+applyView();
+buildPanel();
+regenerate();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
