@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="la">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lux in Tenebris</title>
+<meta name="description" content="Et lux in tenebris lucet. Opusculum natalicium LXIV KiB: imagines sonique omnes ab uno fasciculo WebAssembly computantur.">
+<link rel="canonical" href="https://psiroki.github.io/vibes/lit/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://psiroki.github.io/vibes/lit/">
+<meta property="og:locale" content="la_VA">
+<meta property="og:title" content="Lux in Tenebris">
+<meta property="og:description" content="Et lux in tenebris lucet. Opusculum natalicium LXIV KiB: imagines sonique omnes ab uno fasciculo WebAssembly computantur.">
+<meta property="og:image" content="https://psiroki.github.io/vibes/lit/preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Crux lucis super ecclesiam nive tectam, cum titulo Lux in Tenebris">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Lux in Tenebris">
+<meta name="twitter:description" content="Et lux in tenebris lucet. Opusculum natalicium LXIV KiB: imagines sonique omnes ab uno fasciculo WebAssembly computantur.">
+<meta name="twitter:image" content="https://psiroki.github.io/vibes/lit/preview.jpg">
+<meta name="twitter:image:alt" content="Crux lucis super ecclesiam nive tectam, cum titulo Lux in Tenebris">
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body.on { cursor: none; }
+  #screen { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #intro { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1.5rem; background: #000; color: #b9975b; font: 1rem/1.5 Georgia, serif; text-align: center; padding: 1rem; }
+  body.on #intro { display: none; }
+  h1 { margin: 0; font-weight: normal; font-size: clamp(2rem, 7vw, 4.5rem); color: #f0cf88; }
+  p { margin: 0; max-width: 36rem; text-wrap: balance; }
+  button { font: inherit; font-size: 1.25rem; color: #000; background: #f0cf88; border: 0; border-radius: 3px; padding: .6rem 2.4rem; cursor: pointer; }
+  button:disabled { background: #3a3020; color: #b9975b; cursor: default; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+</style>
+<canvas id="screen" width="640" height="360"></canvas>
+<div id="intro">
+  <h1>Lux in Tenebris</h1>
+  <button id="start" disabled>Paratur…</button>
+  <p id="msg" role="status"></p>
+  <p>Spatium: pausa. Sagittae: decem secundis prorsum vel retrorsum. F: plenum quadrum.</p>
+</div>
+<script type="module" src="demo.js"></script>
+</html>
