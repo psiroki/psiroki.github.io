@@ -1,0 +1,7 @@
+file(SIZE ${WASM} n)
+math(EXPR left "${LIMIT} - ${n}")
+if(left LESS 0)
+  file(REMOVE ${WASM})
+  message(FATAL_ERROR "demo.wasm is ${n} bytes, OVER the ${LIMIT} byte limit")
+endif()
+message("demo.wasm: ${n} / ${LIMIT} bytes, ${left} left")

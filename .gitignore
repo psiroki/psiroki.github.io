@@ -1,0 +1,12 @@
+# Build tree. web/demo.wasm is tracked on purpose: it is the release, and runs without a toolchain.
+/build/
+
+# Test tool output (tools/shot.mjs)
+*.wav
+/frames/
+
+# macOS
+.DS_Store
+
+# Editor files: this project is IDE neutral
+*.code-workspace

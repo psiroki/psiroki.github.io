@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHOSPHOR - 64K WASM demo</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { display: grid; place-items: center; font: 16px/1.6 ui-monospace, Menlo, Consolas, monospace; color: #7dffa8; }
+  canvas { grid-area: 1/1; width: min(100vw, 177.78vh); aspect-ratio: 16/9; display: block; }
+  #panel { grid-area: 1/1; z-index: 1; border: 0; background: none; color: inherit; font: inherit; text-align: center;
+    padding: 2em; cursor: pointer; }
+  #panel:focus-visible { outline: 1px dashed; }
+  #panel[hidden] { display: none; }
+  #panel b { display: block; font-size: 2.4em; letter-spacing: .3em; margin-right: -.3em; }
+  #bar { display: block; width: 16em; height: 6px; margin: 1.2em auto; border: 1px solid; }
+  #bar i { display: block; height: 100%; width: 0; background: currentColor; }
+  #keys { opacity: .6; font-size: .8em; }
+  #stats { position: fixed; left: 8px; top: 8px; margin: 0; font-size: 12px; background: #000a; padding: 2px 8px; }
+  body.playing { cursor: none; }
+</style>
+</head>
+<body>
+<canvas id="screen" width="640" height="360"></canvas>
+<button id="panel" disabled>
+  <b>PHOSPHOR</b><span id="bar"><i></i></span><span id="msg">loading</span><br>
+  <span id="keys">F fullscreen &middot; Space pause &middot; &larr; &rarr; seek &middot; R restart</span>
+</button>
+<pre id="stats" hidden></pre>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
