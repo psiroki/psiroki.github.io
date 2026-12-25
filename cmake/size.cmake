@@ -1,0 +1,7 @@
+file(SIZE ${F} N)
+math(EXPR LEFT "65536 - ${N}")
+if(LEFT LESS 0)
+  file(REMOVE ${F})
+  message(FATAL_ERROR "demo.wasm is ${N} bytes: over the 65536 byte limit")
+endif()
+message("demo.wasm: ${N} bytes, ${LEFT} left")

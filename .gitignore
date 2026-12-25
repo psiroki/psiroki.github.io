@@ -1,0 +1,5 @@
+# CMake/Ninja output. web/demo.wasm and web/preview.jpg are also built,
+# but they are kept in git so that web/ can be published as it is.
+/build/
+
+.DS_Store
