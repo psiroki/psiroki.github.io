@@ -1,7 +1,8 @@
 // One script, three jobs. Each worker owns a private instance of the same module.
-let x, w, h;
+let x, w, h, ready;
 onmessage = async ({ data: m }) => {
-  if (m.module) x = (await WebAssembly.instantiate(m.module, {})).exports;
+  if (m.module) ready = WebAssembly.instantiate(m.module, {}).then(i => { x = i.exports; });
+  await ready; // messages can arrive while the module is still instantiating (they do in Safari)
   if (m.w) { w = m.w; h = m.h; x.init(w, h); }
   switch (m.do) {
     case 'band': { // render rows y0..y1 as 16-bit HDR
