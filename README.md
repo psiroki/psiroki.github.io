@@ -38,6 +38,8 @@ if it is over 65,536 bytes**. For a compiler elsewhere, pass `-DLLVM_BIN=/path/t
 
 ## Source
 
+[docs/DEVELOPERS_GUIDE.md](docs/DEVELOPERS_GUIDE.md) explains how every scene, effect and instrument works.
+
 | File | Contents |
 |---|---|
 | `src/text.h` | all words: title, scroller, greetings |
