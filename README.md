@@ -53,10 +53,13 @@ This writes `web/preview.jpg` (1200x630, quality 70, 4:2:0), the picture that li
 
 Each frame depends only on the time, so every worker runs its own copy of the module and draws separate bands of the picture. No shared memory or special server headers are needed. One more copy joins the bands and adds text, bloom, light rays and grain. The soundtrack is synthesised in full while the start screen is up, and its clock drives the picture.
 
+The [developer's guide](docs/developers-guide.md) explains every scene and effect, the synth, and how it all fits into 64K.
+
 ## Tools
 
 | Command | Purpose |
 |---|---|
+| `node tools/stills.mjs` | render the pictures in the developer's guide |
 | `node tools/frame.mjs out.png 46 90 118` | render still frames |
 | `node tools/wav.mjs song.wav` | render the soundtrack and show levels |
 | `node tools/pitch.mjs song.wav` | compare the opening chant with the score |
