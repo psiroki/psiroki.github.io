@@ -1,0 +1,19 @@
+# Scratch files and notes
+/tmp/
+
+# Node
+node_modules/
+*.log
+
+# Local settings and secrets
+.env
+.env.*
+.claude/settings.local.json
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
