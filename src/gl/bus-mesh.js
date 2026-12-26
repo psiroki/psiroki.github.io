@@ -31,6 +31,7 @@ export const BUS_SIZE = {
   frontZ: toZ(BODY.front),
   backZ: toZ(BODY.back),
   height: toY(BODY.roof),
+  wheelbase: (WHEEL.front - WHEEL.rear) * M,
 };
 
 function interpolate(line, x) {

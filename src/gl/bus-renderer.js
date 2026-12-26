@@ -39,7 +39,7 @@ void main() {
 
 export async function createBusRenderer(gl) {
   const mesh = buildBus();
-  const vao = createVertexArray(gl, mesh.vertices, [3, 3, 2, 4]);
+  const { vao } = createVertexArray(gl, mesh.vertices, [3, 3, 2, 4]);
   const { program, uniforms } = createProgram(gl, VERTEX, FRAGMENT);
   const texture = await loadTexture(gl, 'assets/ikarus.webp');
 

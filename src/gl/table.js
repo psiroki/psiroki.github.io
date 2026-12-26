@@ -35,7 +35,7 @@ void main() {
 export function createTable(gl) {
   const { program, uniforms } = createProgram(gl, VERTEX, FRAGMENT);
   const r = RADIUS;
-  const vao = createVertexArray(gl, new Float32Array([-r, -r, -r, r, r, -r, r, r]), [2]);
+  const { vao } = createVertexArray(gl, new Float32Array([-r, -r, -r, r, r, -r, r, r]), [2]);
   const { halfWidth, frontZ, backZ } = BUS_SIZE;
 
   return {

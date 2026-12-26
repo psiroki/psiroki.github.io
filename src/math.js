@@ -3,6 +3,17 @@
 
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+export const lerp = (a, b, t) => a + (b - a) * t;
+/** 0 to 1 with zero slope and curvature at both ends. */
+export const smootherstep = (t) => {
+  const x = clamp(t, 0, 1);
+  return x * x * x * (x * (x * 6 - 15) + 10);
+};
+
+export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+/** a + b * k */
+export const addScaled = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a, b) => [
@@ -32,6 +43,11 @@ export const chain = (...matrices) => matrices.reduce(multiply);
 
 export const translation = (x, y, z) =>
   new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+
+/** Places a model that faces -Z so that it points along forward. Unit vectors. */
+export const placement = (position, right, up, forward) => new Float32Array([
+  ...right, 0, ...up, 0, -forward[0], -forward[1], -forward[2], 0, ...position, 1,
+]);
 
 export function rotationX(a) {
   const c = Math.cos(a), s = Math.sin(a);

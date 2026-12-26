@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ikarus Drift – a busz</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9d3ee; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #message { position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem;
+    text-align: center; font: 600 1.5rem system-ui, sans-serif; color: #123; }
+  #message[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="message" hidden></div>
+<script type="module" src="src/viewer.js"></script>
+</body>
+</html>

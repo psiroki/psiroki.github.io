@@ -83,11 +83,12 @@ A grown-up setting reduces it for older siblings.
 
 SquirrelNoise5 is Squirrel Eiserloh's integer hash: position and seed in, 32
 well-mixed bits out. It has no state, so any part of the track can be computed
-independently. In JS it needs `Math.imul` and `>>> 0` to stay in 32 bits. Take the
-constants from the original source and keep its licence and attribution notice.
+independently. The port in
+`src/noise.js` is tested against results from the original C++ code. Its licence
+(CC-BY-3.0 US) requires the attribution comment to stay.
 
-Smooth curves come from interpolating the hash between integer positions
-(1D gradient noise, two octaves). Every use gets its own channel (heading, hills,
+Smooth curves come from interpolating between the random values at integer
+positions. Every use gets its own channel (heading, hills,
 scenery, stops, music), derived from the main seed, so changing the scenery code
 doesn't change the roads.
 
@@ -95,16 +96,21 @@ doesn't change the roads.
 
 The noise sets the **heading**, not the curvature:
 
-    heading(s) = maxHeading * noise(s / bendLength)      maxHeading ~ 75 degrees
+    heading = maxHeading * noise(b)      maxHeading = 75 degrees
+
+Here b is the progress through the bends. It normally grows steadily with distance,
+but more slowly where a bend would get tighter than 38 m, and not at all on
+straights. So tight bends become clean arcs, straights are exactly straight, and
+the heading limit always holds. The random values mostly alternate between left
+and right.
 
 Position is the running sum of the heading. Because the heading never reaches 90
 degrees, the road always makes forward progress and **cannot cross itself**, so no
 self-crossing checks or retries are needed. Height and banking work the same way:
 gentle noise for hills, banking derived from the curvature.
 
-Limits to enforce: minimum bend radius well above half the road width, straight
-road at the start, at the end and around stops, and easier bends in the first
-20 seconds.
+The first 20 seconds have easier bends. `npm test` checks the limits on all 4096
+roads, including that separate parts never come close to each other.
 
 ### Jumps and loops
 
@@ -263,7 +269,9 @@ proper ő and ű. Code and documents stay in English.
     index.html
     src/
       main.js        loop and game states
+      viewer.js      the bus on a table (viewer.html)
       noise.js       SquirrelNoise5, smooth noise, channels
+      seeds.js       seed <-> three pictures
       track.js       seed -> road, stops, scenery positions
       bus.js         driving model
       input.js       keyboard + controller -> one set of actions
@@ -275,6 +283,7 @@ proper ő and ű. Code and documents stay in English.
       ui.js          title, seed picker, pause (HTML over the canvas)
     assets/          files the game loads
     assets-src/      originals
+    test/            run with `npm test`
 
 `noise.js`, `track.js` and `bus.js` don't touch the DOM or WebGL, so they can be
 tested directly in Node.
@@ -290,7 +299,7 @@ are modules; there is nothing to install.
 
 1. **Bus on a table.** (done) The textured bus model with an orbiting camera. Settles the
    texture coordinates.
-2. **Road from a seed.** Generated road, sky, fog, a camera flying along it,
+2. **Road from a seed.** (done) Generated road, sky, fog, a camera flying along it,
    including jumps and loops, since they shape the road format.
 3. **Driving.** Keyboard and controller, drift, nitro, shoulders, jumps, loops.
    Stay here until it's fun without anything else.

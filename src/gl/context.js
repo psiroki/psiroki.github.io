@@ -24,11 +24,13 @@ export function createProgram(gl, vertexSource, fragmentSource) {
   return { program, uniforms };
 }
 
-/** One interleaved float buffer. sizes[i] is the component count at location i. */
+/** One interleaved float buffer. sizes[i] is the component count at location i.
+ *  Returns the array, and delete() to free it. */
 export function createVertexArray(gl, vertices, sizes) {
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
   const stride = sizes.reduce((a, b) => a + b) * 4;
   let offset = 0;
@@ -38,7 +40,13 @@ export function createVertexArray(gl, vertices, sizes) {
     offset += size * 4;
   });
   gl.bindVertexArray(null);
-  return vao;
+  return {
+    vao,
+    delete() {
+      gl.deleteVertexArray(vao);
+      gl.deleteBuffer(buffer);
+    },
+  };
 }
 
 /** Colour texture with mipmaps. The top of the image is at v = 0. */
@@ -59,4 +67,18 @@ export async function loadTexture(gl, url) {
     gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
   }
   return texture;
+}
+
+/** Matches the canvas resolution to its size on the page. Returns [width, height]. */
+export function fitCanvas(gl) {
+  const { canvas } = gl;
+  const ratio = Math.min(devicePixelRatio, 2);
+  const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+  const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  gl.viewport(0, 0, width, height);
+  return [width, height];
 }
