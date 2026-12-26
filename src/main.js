@@ -17,8 +17,11 @@ import { createSky } from './gl/sky.js';
 import { createInput } from './input.js';
 import { add, addScaled, clamp, cross, dot, lerp, multiply, normalize, placement, scale, sub } from './math.js';
 import { nameToSeed, SEED_COUNT, seedToName, seedToPictures } from './seeds.js';
-import { createSoundSetting, createSpeedSetting } from './settings.js';
+import { createWakeLock, fullscreen } from './screen.js';
+import { createSoundSetting, createSpeedSetting, createSteeringSetting } from './settings.js';
 import { texts } from './texts.js';
+import { createTilt } from './tilt.js';
+import { createTouch } from './touch.js';
 import { createTrack } from './track.js';
 import { createUi } from './ui.js';
 
@@ -71,10 +74,19 @@ async function start() {
     return Number.isFinite(value) ? value : fallback;
   };
 
-  const input = createInput(() => audio.unlock()), camera = createChaseCamera(), effects = createEffects();
+  const speed = createSpeedSetting(), sound = createSoundSetting(), steering = createSteeringSetting();
+  const touch = createTouch(), tilt = createTilt(), keepAwake = createWakeLock();
+  const wantsTilt = () => steering.current.name === 'tilt';
+  const input = createInput({
+    touch, tilt, wantsTilt,
+    onPress() {
+      audio.unlock();
+      if (wantsTilt() && touch.visible && tilt.supported) tilt.start(); // chosen on an earlier visit
+    },
+  });
+  const camera = createChaseCamera(), effects = createEffects();
   let track, bus, step, before;
   let paused = false, menuIn = Infinity, unspent = 0;
-  const speed = createSpeedSetting(), sound = createSoundSetting();
 
   function restart() {
     ({ bus, step } = createBus(track, { start: number('s', 12), help: clamp(number('help', 0.75), 0, 1) }));
@@ -114,6 +126,8 @@ async function start() {
       items.resume(() => pause(false)), items.again(restart), items.newRoad(randomRoad),
       items.setting(speed, () => change(speed, 3)),
       items.setting(sound, () => change(sound, 4)),
+      ...(touch.visible && tilt.supported ? [items.setting(steering, changeSteering)] : []),
+      ...(touch.visible && fullscreen.supported ? [items.fullscreen(fullscreen, fullscreen.toggle)] : []),
     ], choice);
   }
   /** Steps a setting on. place: its number in the pause menu. */
@@ -123,10 +137,18 @@ async function start() {
     if (paused) openPauseMenu(place); // shows the new value
     else ui.pop(setting.current.symbol);
   }
+  async function changeSteering() {
+    change(steering, 5);
+    if (!wantsTilt() || await tilt.start() || !wantsTilt()) return;
+    steering.next(); // no sensor, or not allowed
+    ui.pop('🚫');
+    if (paused) openPauseMenu(5);
+  }
   const items = ui.menuItems;
 
   loadFromAddress();
   addEventListener('hashchange', loadFromAddress);
+  document.addEventListener('fullscreenchange', () => { if (paused) openPauseMenu(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && !paused) pause(true);
     audio.setHidden(document.hidden);
@@ -192,6 +214,7 @@ async function start() {
       }
     }
     ui.setNitro(bus.nitro, bus.burning);
+    keepAwake(!paused && menuIn > 0);
     audio.update(bus, { rate, hornOn: actions.horn, paused, sound: sound.current });
 
     const [width, height] = fitCanvas(gl);

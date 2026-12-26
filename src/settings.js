@@ -32,6 +32,12 @@ export const createSpeedSetting = () => createSetting('speed', [
   { name: 'fast', rate: 3, symbol: '🚀', text: texts.fast },
 ], 'normal');
 
+/** Only for phones and tablets. */
+export const createSteeringSetting = () => createSetting('steering', [
+  { name: 'touch', symbol: '👆', text: texts.touchSteering },
+  { name: 'tilt', symbol: '📱', text: texts.tiltSteering },
+], 'touch');
+
 export const createSoundSetting = () => createSetting('sound', [
   { name: 'all', music: true, effects: true, symbol: '🎵', text: texts.allSound },
   { name: 'effects', music: false, effects: true, symbol: '🔊', text: texts.noMusic },

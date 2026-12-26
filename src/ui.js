@@ -74,6 +74,7 @@ export function createUi(onMove = () => {}) {
       resume: (action) => ['▶️', texts.resume, action],
       again: (action) => ['🔁', texts.again, action],
       setting: ({ current }, action) => [current.symbol, current.text, action],
+      fullscreen: ({ on }, action) => (on ? ['🔳', texts.window, action] : ['🔲', texts.fullscreen, action]),
       newRoad: (action) => ['🎲', texts.newRoad, action],
     },
   };

@@ -4,6 +4,7 @@ const BEHIND = 15, ABOVE = 5.2;
 const AHEAD = 11, TARGET_ABOVE = 1.6;
 const SMOOTHING = [-6, -3, 0, 3, 6];
 const FIELD_OF_VIEW = 1.05, NITRO_FIELD_OF_VIEW = 1.3;
+const NARROWEST = 0.72; // width / height; a taller screen sees more sky, not less road
 
 /** The road around a distance, averaged so that the camera moves softly. */
 function smoothAt(track, s) {
@@ -20,13 +21,13 @@ function smoothAt(track, s) {
 
 /** Follows the bus, using the road's own "up". Lags a little, so that drifts show. */
 export function createChaseCamera() {
-  let across = 0, swing = 0, height = 0, fovY = FIELD_OF_VIEW;
+  let across = 0, swing = 0, height = 0, wideFovY = FIELD_OF_VIEW;
 
   return {
     reset(bus) {
       ({ across, height } = bus);
       swing = 0;
-      fovY = FIELD_OF_VIEW;
+      wideFovY = FIELD_OF_VIEW;
     },
 
     update(bus, dt) {
@@ -35,12 +36,13 @@ export function createChaseCamera() {
       height = lerp(height, bus.height, ease(6));
       // Stay behind the way the bus moves, not behind its tail.
       swing = lerp(swing, clamp(bus.course, -0.5, 0.5), ease(2.5));
-      fovY = lerp(fovY, bus.burning ? NITRO_FIELD_OF_VIEW : FIELD_OF_VIEW, ease(3));
+      wideFovY = lerp(wideFovY, bus.burning ? NITRO_FIELD_OF_VIEW : FIELD_OF_VIEW, ease(3));
     },
 
     view(track, s, aspect) {
       const back = smoothAt(track, s - BEHIND), front = smoothAt(track, s + AHEAD);
       const middle = smoothAt(track, s);
+      const fovY = 2 * Math.atan(Math.tan(wideFovY / 2) * Math.max(1, NARROWEST / aspect));
       const place = (p, x, y) => addScaled(addScaled(p.position, p.right, x), p.up, y);
 
       const eye = place(back, across * 0.85 + Math.sin(swing) * BEHIND * 0.5, ABOVE + height * 0.6);

@@ -81,13 +81,37 @@ A grown-up setting reduces it for older siblings.
   stays on Enter and X.
 - Shift is unused on purpose: tapping it five times opens the Sticky Keys prompt on
   Windows.
-- Either device works at any time, with no selection screen.
+- Every device works at any time, with no selection screen.
 - Keys are read by physical position (`event.code`), so the Hungarian layout is
   not a problem.
 - Rumble on the shoulder, drifts and landings where the browser supports it.
 - Browsers only start audio after a user gesture, and a controller button may not
   count as one everywhere. The start screen must handle "playing, but still
   silent" by starting sound on the first gesture that does count.
+
+### Phones and tablets
+
+The buttons appear on touch screens, and leave when a key or controller button is
+pressed.
+
+- **Steering pad** at the bottom left: the further from its middle, the sharper the
+  turn. The thumb can slide across it without lifting.
+- **Drift** and **nitro** at the bottom right. The fuel canister itself is the nitro
+  button. Horn and pause are at the top, away from the thumbs.
+- **Tilting** instead of the pad is a setting in the pause menu. It works like a steering
+  wheel or a tray, in any screen position, with no calibration. Drift then moves to the
+  left, so each thumb has one button. It uses the device's orientation, or the bare
+  accelerometer where there's no gyroscope. If there's no sensor, or the player says
+  no, it goes back to the pad.
+- There's no brake button, because it's never needed.
+- Full screen is in the pause menu, and locks the picture's orientation, so tilting
+  doesn't turn it round. iPhones don't allow it for web pages; adding the game to the home screen
+  does the same.
+- The screen is kept on while driving.
+- In portrait the view gets taller instead of narrower, so the road stays in sight.
+
+Browsers only allow tilting and keeping the screen on for https pages and localhost.
+Everything else works over plain http too, and the tilt setting is hidden there.
 
 ## Track
 
@@ -278,6 +302,8 @@ The interface is Hungarian, with symbols first and words second:
 | Continue | green arrow | Folytatás |
 | Speed | snail, bus, rocket | Lassú, Normál, Gyors |
 | Sound | note, speaker, muted speaker | Zene, Zene nélkül, Némítva |
+| Steering, on touch screens | finger, phone | Érintés, Döntögetés |
+| Full screen, on touch screens | square button | Teljes kép, Kis kép |
 | Settings (for grown-ups) | cog | Beállítások |
 | Last stop | flag | Végállomás |
 
@@ -291,11 +317,14 @@ proper ő and ű. Code and documents stay in English.
       main.js        loop and game states
       viewer.js      the bus on a table (viewer.html)
       noise.js       SquirrelNoise5, smooth noise, channels
-      settings.js    speed and sound, remembered in the browser
+      settings.js    speed, sound and steering, remembered in the browser
       seeds.js       seed <-> three pictures
       track.js       seed -> road, stops, scenery positions
       bus.js         driving model
-      input.js       keyboard + controller -> one set of actions
+      input.js       keyboard + controller + touch + tilt -> one set of actions
+      touch.js       buttons on the screen
+      tilt.js        steering with the motion sensors
+      screen.js      full screen, keeping the screen on
       camera.js      follows the bus
       effects.js     dust, smoke, flames, stars
       math.js        small vector and matrix helpers
@@ -317,6 +346,10 @@ ES modules don't load from `file://`, so run a local server:
 Then open http://localhost:8000. `package.json` only tells Node that the `.js` files
 are modules; there is nothing to install.
 
+To try it on an Android phone with tilting, connect it by USB with debugging on, run
+`adb reverse tcp:8000 tcp:8000`, and open http://localhost:8000 on the phone. An iPhone
+or iPad needs an https address for tilting.
+
 ## Milestones
 
 1. **Bus on a table.** (done) The textured bus model with an orbiting camera. Settles the
@@ -337,7 +370,7 @@ Let the target audience play from milestone 3 onwards.
 | Question | Assumed until decided |
 |---|---|
 | Other vehicles on the road? | No |
-| Touch controls for tablets? | Not at first |
+| Tilting: are 24 degrees for full steering right for small hands? | Yes, needs trying on real devices |
 | Where will it be hosted? | Local only, so the texture credit can wait |
 | Music: which of the three styles is best? Drop one, or make one more common? | All three, equally often |
 | Music: do the melodies help, or would mostly groove be better? | Melodies in verses and choruses |

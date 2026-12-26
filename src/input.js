@@ -1,4 +1,5 @@
-// Keyboard and controller, merged into one set of actions. Both always work.
+// Keyboard, controller, touch and tilting, merged into one set of actions. All of
+// them always work.
 
 import { clamp } from './math.js';
 
@@ -24,16 +25,23 @@ const BUTTONS = {
 };
 const DEAD_ZONE = 0.18;
 
-/** onPress is called for every press of a key, a button or the mouse. */
-export function createInput(onPress = () => {}) {
+/**
+ * touch, tilt: from touch.js and tilt.js
+ * wantsTilt: tells whether the player has chosen to steer by tilting
+ * onPress: called for every press of a key, a button, the mouse or the screen
+ */
+export function createInput({ touch, tilt, wantsTilt, onPress }) {
   const keys = new Set();
   const tapped = new Set(); // pressed since the last read, even if released already
   const known = new Set(Object.values(KEYS).flat());
-  addEventListener('pointerdown', onPress);
+  // Browsers count a touch as the player's doing only when the finger is lifted.
+  addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') onPress(); });
+  addEventListener('touchend', onPress);
   addEventListener('keydown', (e) => {
     onPress();
     if (e.ctrlKey || e.metaKey || e.altKey || !known.has(e.code)) return;
     e.preventDefault();
+    touch.hide();
     if (!e.repeat) tapped.add(e.code);
     keys.add(e.code);
   });
@@ -52,9 +60,10 @@ export function createInput(onPress = () => {}) {
     read() {
       const now = {};
       let stick = 0;
-      const connected = pads();
+      const connected = pads(), touched = touch.read();
       for (const name of Object.keys(KEYS)) {
         now[name] = KEYS[name].some((code) => keys.has(code) || tapped.has(code))
+          || touched.has(name)
           || connected.some((pad) => BUTTONS[name].some((b) => pad.buttons[b]?.value > 0.35 || pad.buttons[b]?.pressed));
       }
       for (const pad of connected) {
@@ -67,12 +76,17 @@ export function createInput(onPress = () => {}) {
       pressed.left ||= stick > 0.6 && !(before.stick > 0.6);
       pressed.right ||= stick < -0.6 && !(before.stick < -0.6);
       const buttons = connected.some((pad) => pad.buttons.some((b) => b.pressed));
-      if (buttons && !before.buttons) onPress();
+      if (buttons && !before.buttons) {
+        touch.hide();
+        onPress();
+      }
+      const tilting = touch.visible && wantsTilt() && tilt.working;
+      touch.setTilting(tilting);
       before = { ...now, stick, buttons };
       tapped.clear();
       return {
         ...now,
-        steer: clamp(stick + now.left - now.right, -1, 1),
+        steer: clamp(stick + now.left - now.right + (tilting ? tilt.steer() : touch.steer()), -1, 1),
         // With automatic acceleration there's nothing else for "up" to do.
         nitro: now.nitro || now.up,
         throttle: now.up,
@@ -87,6 +101,8 @@ export function createInput(onPress = () => {}) {
           duration: milliseconds, strongMagnitude: strong, weakMagnitude: weak,
         })?.catch?.(() => {});
       }
+      // Phones only know on and off, so the weak ones would be too much.
+      if (touch.visible && strong > 0.5) navigator.vibrate?.(milliseconds / 3);
     },
   };
 }

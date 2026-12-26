@@ -12,4 +12,8 @@ export const texts = {
   allSound: 'Zene',
   noMusic: 'Zene nélkül',
   noSound: 'Némítva',
+  touchSteering: 'Érintés',
+  tiltSteering: 'Döntögetés',
+  fullscreen: 'Teljes kép',
+  window: 'Kis kép',
 };
