@@ -13,20 +13,25 @@ const KEYS = {
   pause: ['Escape', 'KeyP'],
   newRoad: ['KeyR'],
   speed: ['KeyV'],
+  sound: ['KeyM'],
+  horn: ['KeyH'],
 };
 // Button numbers of the "standard" controller mapping.
 const BUTTONS = {
   left: [14], right: [15], up: [],
   drift: [0, 5], nitro: [2, 7], brake: [1, 6], pause: [9], newRoad: [], // only in the pause menu
-  speed: [8],
+  speed: [8], sound: [], horn: [3],
 };
 const DEAD_ZONE = 0.18;
 
-export function createInput() {
+/** onPress is called for every press of a key, a button or the mouse. */
+export function createInput(onPress = () => {}) {
   const keys = new Set();
   const tapped = new Set(); // pressed since the last read, even if released already
   const known = new Set(Object.values(KEYS).flat());
+  addEventListener('pointerdown', onPress);
   addEventListener('keydown', (e) => {
+    onPress();
     if (e.ctrlKey || e.metaKey || e.altKey || !known.has(e.code)) return;
     e.preventDefault();
     if (!e.repeat) tapped.add(e.code);
@@ -61,7 +66,9 @@ export function createInput() {
       for (const name of Object.keys(now)) pressed[name] = now[name] && !before[name];
       pressed.left ||= stick > 0.6 && !(before.stick > 0.6);
       pressed.right ||= stick < -0.6 && !(before.stick < -0.6);
-      before = { ...now, stick };
+      const buttons = connected.some((pad) => pad.buttons.some((b) => b.pressed));
+      if (buttons && !before.buttons) onPress();
+      before = { ...now, stick, buttons };
       tapped.clear();
       return {
         ...now,

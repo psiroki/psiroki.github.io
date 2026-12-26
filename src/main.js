@@ -3,6 +3,7 @@
 // The road is named in the address: #macska-traktor-fagyi
 // For testing: ?s=500 starts 500 metres in, ?help=0.3 gives less steering help.
 
+import { createAudio } from './audio/audio.js';
 import { createBus } from './bus.js';
 import { createChaseCamera } from './camera.js';
 import { createEffects } from './effects.js';
@@ -16,7 +17,7 @@ import { createSky } from './gl/sky.js';
 import { createInput } from './input.js';
 import { add, addScaled, clamp, cross, dot, lerp, multiply, normalize, placement, scale, sub } from './math.js';
 import { nameToSeed, SEED_COUNT, seedToName, seedToPictures } from './seeds.js';
-import { loadSpeed, nextSpeed, saveSpeed } from './speeds.js';
+import { createSoundSetting, createSpeedSetting } from './settings.js';
 import { texts } from './texts.js';
 import { createTrack } from './track.js';
 import { createUi } from './ui.js';
@@ -24,7 +25,8 @@ import { createUi } from './ui.js';
 const TIME_STEP = 1 / 120;
 const MENU_DELAY = 2.5; // seconds from the finish line to the menu
 
-const ui = createUi();
+const audio = createAudio();
+const ui = createUi(() => audio.play('click'));
 
 /** Stands the bus on the road, by placing its two axles. */
 function busOnRoad(track, { s, across, height, yaw }) {
@@ -69,10 +71,10 @@ async function start() {
     return Number.isFinite(value) ? value : fallback;
   };
 
-  const input = createInput(), camera = createChaseCamera(), effects = createEffects();
+  const input = createInput(() => audio.unlock()), camera = createChaseCamera(), effects = createEffects();
   let track, bus, step, before;
   let paused = false, menuIn = Infinity, unspent = 0;
-  let speed = loadSpeed();
+  const speed = createSpeedSetting(), sound = createSoundSetting();
 
   function restart() {
     ({ bus, step } = createBus(track, { start: number('s', 12), help: clamp(number('help', 0.75), 0, 1) }));
@@ -93,6 +95,7 @@ async function start() {
     track = createTrack(seed);
     road.setTrack(track);
     ui.setSeed(seedToPictures(seed));
+    audio.playTune(seed);
     restart();
   }
   function randomRoad() {
@@ -109,15 +112,16 @@ async function start() {
   function openPauseMenu(choice) {
     ui.openMenu('⏸️', [
       items.resume(() => pause(false)), items.again(restart), items.newRoad(randomRoad),
-      items.speed(speed, () => {
-        changeSpeed();
-        openPauseMenu(3); // shows the new speed, and stays on it
-      }),
+      items.setting(speed, () => change(speed, 3)),
+      items.setting(sound, () => change(sound, 4)),
     ], choice);
   }
-  function changeSpeed() {
-    speed = nextSpeed(speed);
-    saveSpeed(speed);
+  /** Steps a setting on. place: its number in the pause menu. */
+  function change(setting, place) {
+    setting.next();
+    audio.play('click');
+    if (paused) openPauseMenu(place); // shows the new value
+    else ui.pop(setting.current.symbol);
   }
   const items = ui.menuItems;
 
@@ -125,15 +129,25 @@ async function start() {
   addEventListener('hashchange', loadFromAddress);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && !paused) pause(true);
+    audio.setHidden(document.hidden);
   });
 
   function handle(event, place, velocity) {
     if (event.type === 'land') {
       effects.landing(event.straight, place.model, velocity, place.up);
       input.rumble(0.8, 0.4, 180);
-      if (event.straight) ui.pop('⭐');
+      audio.play('land');
+      if (event.straight) {
+        ui.pop('⭐');
+        audio.play('straight');
+      }
+    } else if (event.type === 'jump') {
+      audio.play('jump', speed.current.rate);
+    } else if (event.type === 'full') {
+      audio.play('canisterFull');
     } else if (event.type === 'finish') {
       menuIn = MENU_DELAY;
+      audio.play('finish');
     }
   }
 
@@ -145,19 +159,17 @@ async function start() {
     const actions = input.read();
     if (actions.pressed.pause) pause(!paused);
     else if (actions.pressed.newRoad) randomRoad();
-    else if (actions.pressed.speed) {
-      changeSpeed();
-      if (paused) openPauseMenu(3);
-      else ui.pop(speed.symbol);
-    }
+    else if (actions.pressed.speed) change(speed, 3);
+    else if (actions.pressed.sound) change(sound, 4);
     else ui.useMenu(actions.pressed);
 
-    const events = [], gameTime = dt * speed.rate;
+    const { rate } = speed.current;
+    const events = [], gameTime = dt * rate;
     if (!paused) {
       unspent += gameTime;
       while (unspent >= TIME_STEP) {
         before = { ...bus };
-        events.push(...step(actions, TIME_STEP, speed.rate));
+        events.push(...step(actions, TIME_STEP, rate));
         unspent -= TIME_STEP;
       }
     }
@@ -180,6 +192,7 @@ async function start() {
       }
     }
     ui.setNitro(bus.nitro, bus.burning);
+    audio.update(bus, { rate, hornOn: actions.horn, paused, sound: sound.current });
 
     const [width, height] = fitCanvas(gl);
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -202,7 +215,7 @@ async function start() {
   requestAnimationFrame(frame);
 
   // For poking at the game from the browser console and from tests.
-  globalThis.game = { get bus() { return bus; }, get track() { return track; } };
+  globalThis.game = { audio, get bus() { return bus; }, get track() { return track; } };
 }
 
 start().catch((error) => {

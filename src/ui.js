@@ -13,7 +13,8 @@ function button(symbol, text, action) {
   return element;
 }
 
-export function createUi() {
+/** onMove is called when another menu item is chosen. */
+export function createUi(onMove = () => {}) {
   const menu = byId('menu'), nitro = byId('nitro'), fill = byId('nitro-fill'), big = byId('pop');
   let choices = [], chosen = 0;
 
@@ -61,8 +62,10 @@ export function createUi() {
     /** Lets the keyboard or controller use the open menu. */
     useMenu(pressed) {
       if (!choices.length) return;
+      const from = chosen;
       if (pressed.left) chosen = Math.max(0, chosen - 1);
       if (pressed.right) chosen = Math.min(choices.length - 1, chosen + 1);
+      if (chosen !== from) onMove();
       highlight();
       if (pressed.drift || pressed.nitro) choices[chosen].action();
     },
@@ -70,7 +73,7 @@ export function createUi() {
     menuItems: {
       resume: (action) => ['▶️', texts.resume, action],
       again: (action) => ['🔁', texts.again, action],
-      speed: (speed, action) => [speed.symbol, speed.text, action],
+      setting: ({ current }, action) => [current.symbol, current.text, action],
       newRoad: (action) => ['🎲', texts.newRoad, action],
     },
   };

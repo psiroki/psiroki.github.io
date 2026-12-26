@@ -9,4 +9,7 @@ export const texts = {
   slow: 'Lassú',
   normal: 'Normál',
   fast: 'Gyors',
+  allSound: 'Zene',
+  noMusic: 'Zene nélkül',
+  noSound: 'Némítva',
 };

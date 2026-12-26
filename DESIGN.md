@@ -74,6 +74,7 @@ A grown-up setting reduces it for older siblings.
 | Speed setting | V | Select / Back |
 | Brake | Down, S | B, left trigger |
 | Horn | H | Y |
+| Sound: all, no music, none | M | in the pause menu |
 | Pause | Esc, P | Start |
 
 - With manual acceleration on, Up / W and the right trigger accelerate, and nitro
@@ -257,10 +258,13 @@ All of it is synthesised with Web Audio. No audio files.
   audible gear changes. The low diesel grumble is half the character of the bus.
 - **Effects:** door hiss, bell, two-tone horn, tyre squeal (kept soft), nitro
   whoosh, a "wheee" in jumps, landing thump.
-- **Music:** cheerful chiptune-folk, composed from the seed out of safe parts: a
-  few chord progressions, pentatonic melodies, oom-pah bass. Each route gets its own
-  tune. Drifting adds an accordion layer. **(proposal)**
-- Separate music and effects volume, plus a limiter so nothing gets loud suddenly.
+- **Music:** real driving music, not children's music. The seed picks one of three
+  styles: a synthwave night drive, jazz-fusion, or a steady motorik groove. Chords are
+  sevenths and ninths, melodies are syncopated and leave room, and every piece has a
+  groove, verses, choruses and a break. Drifting adds a fast arpeggio.
+- Music and effects have separate volumes (`src/audio/audio.js`), and a limiter keeps
+  anything from getting loud suddenly. The music gets a little faster with the speed
+  setting, and quieter in the pause menu.
 
 ## Language
 
@@ -273,6 +277,7 @@ The interface is Hungarian, with symbols first and words second:
 | Pause | two bars | Szünet |
 | Continue | green arrow | Folytatás |
 | Speed | snail, bus, rocket | Lassú, Normál, Gyors |
+| Sound | note, speaker, muted speaker | Zene, Zene nélkül, Némítva |
 | Settings (for grown-ups) | cog | Beállítások |
 | Last stop | flag | Végállomás |
 
@@ -286,7 +291,7 @@ proper ő and ű. Code and documents stay in English.
       main.js        loop and game states
       viewer.js      the bus on a table (viewer.html)
       noise.js       SquirrelNoise5, smooth noise, channels
-      speeds.js      slow, normal, fast
+      settings.js    speed and sound, remembered in the browser
       seeds.js       seed <-> three pictures
       track.js       seed -> road, stops, scenery positions
       bus.js         driving model
@@ -320,7 +325,7 @@ are modules; there is nothing to install.
    including jumps and loops, since they shape the road format.
 3. **Driving.** (built, needs tuning with the target audience) Keyboard and controller, drift, nitro, shoulders, jumps, loops.
    Stay here until it's fun without anything else.
-4. **Sound.** Engine and effects, then music.
+4. **Sound.** (built, needs listening to) Engine and effects, then music.
 5. **A real route.** Stops, animals, terminus, scenery.
 6. **Front door.** Title screen, picture seeds, pause, settings.
 7. **Extras.** Themes, the 280, two-player split screen.
@@ -334,3 +339,9 @@ Let the target audience play from milestone 3 onwards.
 | Other vehicles on the road? | No |
 | Touch controls for tablets? | Not at first |
 | Where will it be hosted? | Local only, so the texture credit can wait |
+| Music: which of the three styles is best? Drop one, or make one more common? | All three, equally often |
+| Music: do the melodies help, or would mostly groove be better? | Melodies in verses and choruses |
+| Music: is there a band or game soundtrack to aim for? | None in particular |
+| Sound: are the engine, horn and effects right, and is anything too loud or shrill? | As they are; checked by measuring only, not by ear |
+| Sound: does it start with only a controller, without a key press or click? | Unknown, needs trying |
+| Should roads be twice as long, for 2-3 minutes on the normal speed? It changes every existing road. | No |
