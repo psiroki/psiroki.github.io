@@ -49,6 +49,7 @@ export async function createBusRenderer(gl) {
     /**
      * pose.model: bus to world. pose.steer: front wheel angle, positive = left.
      * pose.spin: distance rolled in radians. pose.roll, pose.pitch: body lean.
+     * pose.heave: how far the body is pushed up from its rest position.
      */
     draw(viewProjection, sunDirection, pose) {
       gl.useProgram(program);
@@ -63,7 +64,7 @@ export async function createBusRenderer(gl) {
       };
       // The body leans around axle height; the wheels stay on the ground.
       const axle = mesh.wheelRadius;
-      part(mesh.body, chain(pose.model, translation(0, axle, 0),
+      part(mesh.body, chain(pose.model, translation(0, axle + (pose.heave ?? 0), 0),
         rotationZ(pose.roll), rotationX(pose.pitch), translation(0, -axle, 0)));
       for (const wheel of mesh.wheels) {
         const place = multiply(pose.model, translation(...wheel.position));

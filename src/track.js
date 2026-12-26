@@ -34,12 +34,16 @@ const BANK_PER_CURVATURE = 11; // about 16 degrees in the tightest bends
 const JUMP = { approach: 40, ramp: 35, gap: 30, landing: 35, runout: 40, angle: 0.26 };
 const LOOP = { approach: 45, length: 190, runout: 45, squeeze: 0.7, shift: 26, shoulder: 0.8 };
 
+// The bus never gets slower than this (m/s) where it needs its momentum.
+const JUMP_SPEED = 16, LOOP_SPEED = 20;
+const FINISH_LINE = 42; // metres into the last piece
+
 const LENGTHS = {
   start: 60,
   stop: 50,
   jump: JUMP.approach + JUMP.ramp + JUMP.gap + JUMP.landing + JUMP.runout,
   loop: LOOP.approach + LOOP.length + LOOP.runout,
-  end: 90,
+  end: 130,
 };
 
 /** Which pieces follow each other: [{ type, start, length, side }]. */
@@ -159,7 +163,7 @@ export function createTrack(seed) {
   const positions = new Float32Array(count * 3), forwards = new Float32Array(count * 3);
   const ups = new Float32Array(count * 3), rights = new Float32Array(count * 3);
   const shoulder = new Float32Array(count), solid = new Uint8Array(count);
-  const paint = new Uint8Array(count);
+  const paint = new Uint8Array(count), minSpeed = new Float32Array(count);
   let position = [0, 0, 0];
 
   for (let i = 0; i < count; i++) {
@@ -179,9 +183,11 @@ export function createTrack(seed) {
       const lip = JUMP.approach + JUMP.ramp;
       if (t >= lip && t < lip + JUMP.gap) solid[i] = 0;
       if (t >= JUMP.approach && t < lip) paint[i] = PAINT.ramp;
+      if (t >= JUMP.approach - 10 && t < lip + JUMP.gap) minSpeed[i] = JUMP_SPEED;
     } else if (piece.type === 'loop') {
       ({ pitch, drift } = loopShape(t));
       drift *= piece.side;
+      if (t >= LOOP.approach - 15 && t < LOOP.approach + LOOP.length) minSpeed[i] = LOOP_SPEED;
       const edge = Math.min(t, piece.length - t) / (LOOP.approach - 5);
       shoulder[i] = lerp(SHOULDER_WIDTH, LOOP.shoulder, smootherstep(edge));
     } else if (piece.type === 'stop') {
@@ -209,8 +215,12 @@ export function createTrack(seed) {
   const read = (array, i) => [array[i * 3], array[i * 3 + 1], array[i * 3 + 2]];
 
   return {
-    seed, length, count, pieces, heading, curvature, shoulder, solid, paint,
+    seed, length, count, pieces, heading, curvature, shoulder, solid, paint, minSpeed,
+    finish: last.start + FINISH_LINE,
     positions, forwards, ups, rights,
+
+    /** The piece of road at a distance, as { type, start, length }. */
+    pieceAt: (s) => pieceAt[clamp(Math.floor(s / STEP), 0, count - 1)],
 
     /** The road at any distance. Before the start and after the end it goes straight on. */
     at(s) {

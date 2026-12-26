@@ -90,7 +90,8 @@ void main() {
 const FRAGMENT = `
 #version 300 es
 precision highp float;
-uniform vec4 bus; // across, along, half width, half length
+uniform vec4 shadow; // across, along, yaw, strength
+uniform vec3 footprint; // centre behind the origin, half width, half length
 in vec3 vNormal;
 in vec3 vFromEye;
 in vec2 vRoad;
@@ -146,9 +147,13 @@ void main() {
       base = mix(base, mix(vec3(0.04), white, squares), line(x, 6.0, px));
     }
 
-    vec2 q = abs(vRoad - bus.xy) - bus.zw + 0.5;
+    // Turn the road coordinates into the bus's own: across, and towards the front.
+    vec2 p = vRoad - shadow.xy;
+    float c = cos(shadow.z), t = sin(shadow.z);
+    p = vec2(p.x * c + p.y * t, p.y * c - p.x * t);
+    vec2 q = abs(p + vec2(0.0, footprint.x)) - footprint.yz + 0.5;
     float outside = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.5;
-    shade = 1.0 - 0.65 * (1.0 - smoothstep(-0.7, 0.9, outside));
+    shade = 1.0 - 0.65 * shadow.w * (1.0 - smoothstep(-0.7, 0.9, outside));
   }
   vec3 ambient = mix(vec3(0.42, 0.44, 0.48), vec3(0.58, 0.64, 0.72), n.y * 0.5 + 0.5);
   vec3 light = ambient + vec3(0.80, 0.74, 0.62) * max(dot(n, SUN), 0.0);
@@ -168,14 +173,15 @@ export function createRoadRenderer(gl) {
       count = vertices.length / size;
     },
 
-    /** busAcross, busAlong: where the shadow of the bus falls. */
-    draw(viewProjection, eye, busAcross, busAlong) {
+    /** shadow: { across, along, yaw, strength } of the bus, in road coordinates. */
+    draw(viewProjection, eye, shadow) {
       gl.useProgram(program);
       gl.bindVertexArray(mesh.vao);
       gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
       gl.uniform3fv(uniforms.eye, eye);
       const { halfWidth, frontZ, backZ } = BUS_SIZE;
-      gl.uniform4f(uniforms.bus, busAcross, busAlong - (frontZ + backZ) / 2, halfWidth, (backZ - frontZ) / 2);
+      gl.uniform4f(uniforms.shadow, shadow.across, shadow.along, shadow.yaw, shadow.strength);
+      gl.uniform3f(uniforms.footprint, (frontZ + backZ) / 2, halfWidth, (backZ - frontZ) / 2);
       gl.drawArrays(gl.TRIANGLES, 0, count);
     },
   };

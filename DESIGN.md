@@ -19,7 +19,8 @@ Status: initial design. Items marked **(proposal)** are ideas not yet agreed.
 
 ## The ride
 
-A route goes from a depot to a terminus and takes 2-3 minutes, with about five
+A route goes from a depot to a terminus and takes 2-3 minutes on the slow setting
+(1-1.5 on normal), with about five
 stops on the way. A bus route is naturally A to B, and it makes
 random tracks much simpler than closed laps (see Track).
 
@@ -37,8 +38,8 @@ random tracks much simpler than closed laps (see Track).
 ### Nitro
 
 - **Drifting** charges it: the longer the slide, the more it fills.
-- **Straight jumps** add a big chunk at once: the bus has to point along the road
-  when it lands. The check is generous, and a crooked landing just gives no bonus.
+- **Straight jumps** add a big chunk at once, about a third of the canister: the bus
+  has to point along the road when it lands. The check is generous, and a crooked landing just gives no bonus.
 - The nitro button spends it: flames from the exhaust, wider view, louder engine.
   It works at any charge level, so there's no wrong moment to press it.
 - The meter is a fuel canister that fills up and wobbles when full. No numbers.
@@ -48,6 +49,14 @@ random tracks much simpler than closed laps (see Track).
 The road has a soft shoulder on both sides. On it the bus rumbles, throws up dust
 and slows to about half speed, and steering help brings it back. At the outer edge
 of the shoulder it simply can't go further: no crash, no bounce, no falling.
+
+### Speed setting
+
+Three speeds, switched with one key or in the pause menu, and remembered: slow
+(🐌, 90 km/h), normal (🚌, twice that, the default) and fast (🚀, three times). They
+speed up the game's clock, so bends, jumps and loops work the same way at every
+speed. Only the steering is toned down to match, because the player's hands don't get
+faster: a quick tap should be a small correction at every speed. A route is correspondingly shorter in time.
 
 ### Steering help
 
@@ -61,6 +70,8 @@ A grown-up setting reduces it for older siblings.
 | Steer | Left / Right, A / D | Left stick, D-pad |
 | Drift | Space | A, right bumper |
 | Nitro | Up, W, Enter | X, right trigger |
+| New road | R | in the pause menu |
+| Speed setting | V | Select / Back |
 | Brake | Down, S | B, left trigger |
 | Horn | H | Y |
 | Pause | Esc, P | Start |
@@ -211,6 +222,9 @@ derived from those and the road samples. This makes edges, loops, steering help,
 and no general physics or collision engine is needed.
 
 - Fixed 120 Hz steps, with rendering interpolated between them.
+- All the tuning values are at the top of `src/bus.js`. The tests drive whole roads
+  with simulated drivers: one who does nothing, one who mashes every button, and a
+  good one. The first two must always arrive, and the good one must be the fastest.
 - Drift is the gap between where the bus points and where it moves. Grip closes
   the gap; holding drift lowers the grip.
 - Bends push the bus outwards in proportion to speed, gently enough that steering
@@ -258,6 +272,7 @@ The interface is Hungarian, with symbols first and words second:
 | Random route | dice | Új út |
 | Pause | two bars | Szünet |
 | Continue | green arrow | Folytatás |
+| Speed | snail, bus, rocket | Lassú, Normál, Gyors |
 | Settings (for grown-ups) | cog | Beállítások |
 | Last stop | flag | Végállomás |
 
@@ -271,11 +286,13 @@ proper ő and ű. Code and documents stay in English.
       main.js        loop and game states
       viewer.js      the bus on a table (viewer.html)
       noise.js       SquirrelNoise5, smooth noise, channels
+      speeds.js      slow, normal, fast
       seeds.js       seed <-> three pictures
       track.js       seed -> road, stops, scenery positions
       bus.js         driving model
       input.js       keyboard + controller -> one set of actions
-      camera.js
+      camera.js      follows the bus
+      effects.js     dust, smoke, flames, stars
       math.js        small vector and matrix helpers
       gl/            context, shaders, meshes, bus model, road, scenery, sky
       audio/         context, engine, effects, music
@@ -301,7 +318,7 @@ are modules; there is nothing to install.
    texture coordinates.
 2. **Road from a seed.** (done) Generated road, sky, fog, a camera flying along it,
    including jumps and loops, since they shape the road format.
-3. **Driving.** Keyboard and controller, drift, nitro, shoulders, jumps, loops.
+3. **Driving.** (built, needs tuning with the target audience) Keyboard and controller, drift, nitro, shoulders, jumps, loops.
    Stay here until it's fun without anything else.
 4. **Sound.** Engine and effects, then music.
 5. **A real route.** Stops, animals, terminus, scenery.

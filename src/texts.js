@@ -3,4 +3,10 @@ export const texts = {
   noWebGL: 'Ehhez a játékhoz WebGL 2-t tudó böngésző kell.',
   loadFailed: 'Nem sikerült betölteni a játékot.',
   newRoad: 'Új út',
+  again: 'Újra',
+  pause: 'Szünet',
+  resume: 'Folytatás',
+  slow: 'Lassú',
+  normal: 'Normál',
+  fast: 'Gyors',
 };

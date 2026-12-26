@@ -44,6 +44,12 @@ export const chain = (...matrices) => matrices.reduce(multiply);
 export const translation = (x, y, z) =>
   new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
 
+export const transformPoint = (m, [x, y, z]) => [
+  m[0] * x + m[4] * y + m[8] * z + m[12],
+  m[1] * x + m[5] * y + m[9] * z + m[13],
+  m[2] * x + m[6] * y + m[10] * z + m[14],
+];
+
 /** Places a model that faces -Z so that it points along forward. Unit vectors. */
 export const placement = (position, right, up, forward) => new Float32Array([
   ...right, 0, ...up, 0, -forward[0], -forward[1], -forward[2], 0, ...position, 1,

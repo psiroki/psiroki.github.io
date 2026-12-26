@@ -5,20 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ikarus Drift</title>
 <link rel="icon" href="data:,">
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9d3ee; }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  #road-name { position: fixed; left: 1rem; top: 1rem; display: flex; gap: .75rem; align-items: center;
-    font-size: 2rem; line-height: 1; }
-  #dice { font: inherit; padding: .5rem .6rem; border: 0; border-radius: 1rem; background: #fffc; cursor: pointer; }
-  #message { position: fixed; inset: 0; display: grid; place-items: center; padding: 2rem;
-    text-align: center; font: 600 1.5rem system-ui, sans-serif; color: #123; }
-  #message[hidden] { display: none; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="road-name"><button id="dice">🎲</button><span id="seed"></span></div>
+<div id="seed"></div>
+<div id="pop"></div>
+
+<svg id="nitro" viewBox="0 0 100 120" aria-hidden="true">
+  <defs>
+    <clipPath id="can"><path d="M14 40 Q14 30 24 30 H76 Q86 30 86 40 V104 Q86 114 76 114 H24 Q14 114 14 104 Z"/></clipPath>
+    <linearGradient id="fuel" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ff5a1f"/><stop offset="1" stop-color="#ffc928"/>
+    </linearGradient>
+  </defs>
+  <path d="M26 30 V18 Q26 10 34 10 H56 Q62 10 62 18 V30" fill="none" stroke="#1b3a5c" stroke-width="8"/>
+  <rect x="68" y="14" width="14" height="18" rx="3" fill="#1b3a5c"/>
+  <g clip-path="url(#can)">
+    <rect x="10" y="26" width="80" height="92" fill="#fffd"/>
+    <rect id="nitro-fill" x="10" y="26" width="80" height="92" fill="url(#fuel)"/>
+  </g>
+  <path d="M14 40 Q14 30 24 30 H76 Q86 30 86 40 V104 Q86 114 76 114 H24 Q14 114 14 104 Z" fill="none" stroke="#1b3a5c" stroke-width="7"/>
+  <path d="M55 44 L36 76 H49 L44 101 L66 66 H52 Z" fill="#fff" stroke="#1b3a5c" stroke-width="4" stroke-linejoin="round"/>
+</svg>
+
+<div id="menu" hidden>
+  <div id="menu-symbol"></div>
+  <div id="menu-items"></div>
+</div>
 <div id="message" hidden></div>
 <script type="module" src="src/main.js"></script>
 </body>
