@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nocturnia street plan</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0d18; color: #dfe8ff; overflow: hidden; font: 14px/1.5 system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  #bar { position: fixed; left: 14px; top: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #0a0d18d9; padding: 8px 12px; border-radius: 8px; }
+  button, input { font: inherit; color: inherit; background: #131a30; border: 1px solid #5cf2ff55; border-radius: 6px; padding: 4px 10px; } input { width: 80px; } a { color: #5cf2ff; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar">
+  <label>Seed <input id="seed" type="number" min="1" value="1"></label>
+  <button id="far">Jump far away</button>
+  <label><input id="roads" type="checkbox" style="width:auto"> Road centre lines</label>
+  <a id="drive" href="index.html">Drive here</a>
+  <span id="info"></span>
+</div>
+<script type="module">
+import { loadCity } from './js/wasm.js';
+const { x, city } = await loadCity(), $ = id => document.getElementById(id), c = $('c'), g = c.getContext('2d'), D = 240;
+let cx = 0, cz = 0, scale = .6, cache = new Map(), queued = false, mouse = [0, 0];
+const COL = ['#26305a', '#1d4a3a', '#b02c92', '#d48a26'];
+const chunk = (i, j) => { const k = i + ',' + j; let v = cache.get(k); if (!v) { if (cache.size > 6000) cache.clear(); const q = city.chunk(i, j); v = { blocks: q.blocks, cols: q.cols, roads: q.roads }; cache.set(k, v); } return v; };
+function draw() {
+  queued = false; const w = c.width = innerWidth * devicePixelRatio, h = c.height = innerHeight * devicePixelRatio, k = scale * devicePixelRatio;
+  // Draw relative to the centre: canvas transforms lose precision far from the origin.
+  const T = (ox, oz) => g.setTransform(k, 0, 0, k, w / 2 + (ox - cx) * k, h / 2 + (oz - cz) * k);
+  for (let j = Math.floor((cz - h / 2 / k) / D) - 1; j <= (cz + h / 2 / k) / D + 1; j++) for (let i = Math.floor((cx - w / 2 / k) / D) - 1; i <= (cx + w / 2 / k) / D + 1; i++) {
+    const q = chunk(i, j); T(i * D, j * D);
+    for (let b = 0; b < q.blocks.length; b += 5) { g.fillStyle = COL[q.blocks[b + 4]]; g.fillRect(q.blocks[b], q.blocks[b + 1], q.blocks[b + 2] - q.blocks[b], q.blocks[b + 3] - q.blocks[b + 1]); }
+    if (scale > .9) { g.fillStyle = '#4a5aa0'; for (let b = 0; b < q.cols.length; b += 4) g.fillRect(q.cols[b] + .3, q.cols[b + 1] + .3, Math.max(.4, q.cols[b + 2] - q.cols[b] - .6), Math.max(.4, q.cols[b + 3] - q.cols[b + 1] - .6)); }
+    if ($('roads').checked) { g.strokeStyle = '#5cf2ff'; for (let r = 0; r < q.roads.length; r += 5) { const [ax, m, lo, hi, rw] = q.roads.subarray(r, r + 5); g.lineWidth = rw / 12; g.beginPath(); ax ? (g.moveTo(m, lo), g.lineTo(m, hi)) : (g.moveTo(lo, m), g.lineTo(hi, m)); g.stroke(); } }
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0); const bar = 10 ** Math.floor(Math.log10(300 / scale)); g.fillStyle = '#dfe8ff'; g.fillRect(20, h - 24, bar * k, 3); g.font = `${13 * devicePixelRatio}px system-ui`; g.fillText(bar + ' m', 20, h - 32);
+  const mx = cx + (mouse[0] - innerWidth / 2) / scale, mz = cz + (mouse[1] - innerHeight / 2) / scale; $('info').textContent = `${Math.round(mx).toLocaleString()}, ${Math.round(mz).toLocaleString()} m`;
+  $('drive').href = `index.html?seed=${$('seed').value}&x=${Math.round(cx)}&z=${Math.round(cz)}`;
+}
+const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+c.onpointerdown = e => c.setPointerCapture(e.pointerId);
+c.onpointermove = e => { mouse = [e.clientX, e.clientY]; if (e.buttons) { cx -= e.movementX / scale; cz -= e.movementY / scale; } redraw(); };
+c.onwheel = e => { e.preventDefault(); const px = (e.clientX - innerWidth / 2), pz = (e.clientY - innerHeight / 2), o = scale; scale = Math.min(12, Math.max(.12, scale * Math.exp(-e.deltaY * .0015))); cx += px / o - px / scale; cz += pz / o - pz / scale; redraw(); };
+$('seed').onchange = () => { x.set_seed(Math.max(1, Number($('seed').value) >>> 0)); cache.clear(); redraw(); };
+$('far').onclick = () => { cx = (Math.random() * 2 - 1) * 5e9; cz = (Math.random() * 2 - 1) * 5e9; redraw(); };
+$('roads').onchange = redraw; addEventListener('resize', redraw); x.set_seed(1); draw();
+</script>
+</body>
+</html>
