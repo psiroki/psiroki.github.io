@@ -195,6 +195,28 @@ async function main() {
     cam.yaw = yaw; cam.pitch = lerp(cam.pitch, -Math.atan2(y - 1.25, back + 2.5), e); cam.roll = 0; cam.fov = 1.0 + sp * .0048;
   }
   let near = [], nearAt = null;                   // colliders by the car, so the camera stays out of walls
+  // What the car's sound bounces off: three rays to each side, 26 m long. A gap between buildings
+  // or a side street lets some or all of them through, so it is heard as you pass.
+  const EAR = 26;
+  function wallsBeside() {
+    solidAt(car.x, car.z); const c = Math.cos(car.h), s = Math.sin(car.h);
+    return [-1, 1].map(side => {
+      const dx = -s * side, dz = c * side; let sum = 0, dist = EAR;
+      for (const along of [-3, 0, 3]) {
+        const px = car.x + c * along, pz = car.z + s * along; let hit = EAR;
+        for (const b of near) {
+          let t0 = 0, t1 = hit;
+          for (const [p, d, lo, hi] of [[px, dx, b[0], b[2]], [pz, dz, b[1], b[3]]]) {
+            if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) t1 = -1; continue; }
+            const u = (lo - p) / d, v = (hi - p) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+          }
+          if (t0 < t1) hit = t0;
+        }
+        sum += (1 - hit / EAR) ** 1.3; dist = Math.min(dist, hit);
+      }
+      return { near: sum / 3, dist };
+    });
+  }
   function solidAt(px, pz) {
     if (!nearAt || Math.hypot(car.x - nearAt[0], car.z - nearAt[1]) > 60) {
       nearAt = [car.x, car.z]; near = []; const ci = Math.floor(car.x / D), cj = Math.floor(car.z / D);
@@ -222,7 +244,7 @@ async function main() {
     time += dt; if (fly) ctl = { gas: 0, brake: 0, steer: 0, hand: 1 };
     x.sim_step(dt, ctl.gas, ctl.brake, ctl.steer, ctl.hand); readCar(); readTraffic();
     car.brake = ctl.brake > 0 && car.speed > .5 || ctl.hand ? 1 : 0; car.gas = ctl.gas;
-    moveCamera(dt); refresh(fly ? cam.x : car.x, fly ? cam.z : car.z); sound.update(car, ctl.gas);
+    moveCamera(dt); refresh(fly ? cam.x : car.x, fly ? cam.z : car.z); sound.update(car, ctl.gas, wallsBeside());
     if ((sinceField += dt) > .5) {                // fog takes the colour of the local neon
       sinceField = 0; const f = (ch, s) => x.field(ch, cam.x / s, cam.z / s), n = clamp((f(30, 700) - .22) / .45, .12, 1), h = clamp((f(20, 1100) - .28) / .42, 0, 1), p = neon[Math.floor(clamp((f(40, 1300) - .2) / .6 * 4, 0, 3))];
       target = [.016 + .030 * n * p[0] + .010 * h, .018 + .024 * n * p[1] + .012 * h, .034 + .034 * n * p[2] + .018 * h];
@@ -245,7 +267,7 @@ async function main() {
   setQuality(QUALITY[params.get('quality')] ? params.get('quality') : QUALITY[store('quality')] ? store('quality') : 'medium');
   goTo(Number(params.get('x') ?? 0), Number(params.get('z') ?? 0));
   // For tests and tinkering: advance and draw without the clock.
-  window.nocturnia = { R, input, get state() { return state; }, car, cam, x, goTo, step, draw, hud, setMode: m => { mode = m; }, setFly: f => { fly = f; }, stop: () => { running = false; }, set flash(v) { flash = v; }, hold: v => { auto = v; } };
+  window.nocturnia = { R, input, wallsBeside, get state() { return state; }, car, cam, x, goTo, step, draw, hud, setMode: m => { mode = m; }, setFly: f => { fly = f; }, stop: () => { running = false; }, set flash(v) { flash = v; }, hold: v => { auto = v; } };
   let last = performance.now(), running = true; $('loading').remove(); menu.open(input.device !== 'touch');
   const loop = now => {
     if (!running) return; const ms = now - last; last = now; const dt = clamp(ms / 1000, 0, .1); fps = lerp(fps, 1000 / Math.max(ms, 1), .05);
