@@ -2,18 +2,20 @@ import { loadCity } from './wasm.js';
 import { Renderer, QUALITY } from './renderer.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
+import { Menu } from './menu.js';
 
 const D = 240, $ = id => document.getElementById(id), params = new URLSearchParams(location.search);
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem('nocturnia.' + k); localStorage.setItem('nocturnia.' + k, v); } catch { return null; } };
 
 async function main() {
-  const { x, city } = await loadCity(), R = new Renderer($('view')), input = new Input($('view')), sound = new Sound();
+  const { x, city } = await loadCity(), R = new Renderer($('view')), sound = new Sound(), menu = new Menu($('menu'));
+  const input = new Input({ view: $('view'), touch: $('touch'), wheel: $('wheel') }), body = document.body.dataset;
   // A different city every time, unless the address names one.
   const seed = (Number(params.get('seed')) >>> 0) || 1 + Math.floor(Math.random() * 999999); x.set_seed(seed);
   $('seed').textContent = seed; $('seed').href = `?seed=${seed}`;
   let auto = params.get('auto') !== '0';
-  const setQuality = q => { R.setQuality(q); R.scale = 1; x.traffic_want(QUALITY[q].traffic); $('quality').value = q; store('quality', q); refreshed = null; };
+  const setQuality = q => { R.setQuality(q); R.scale = 1; x.traffic_want(QUALITY[q].traffic); menu.show('quality', q); store('quality', q); refreshed = null; };
   let refreshed = null;
 
   // ---------------------------------------------------------------- streaming
@@ -68,16 +70,63 @@ async function main() {
   }
   const toast = (() => { let t; return s => { $('zone').textContent = s; $('zone').classList.add('on'); clearTimeout(t); t = setTimeout(() => $('zone').classList.remove('on'), 3500); }; })();
 
+  // ---------------------------------------------------------------- playing and pausing
+  // start: the menu over a living city. play: driving. paused: the menu over a frozen one.
+  let state = 'start', wake = null;
+  const setState = s => {
+    state = body.state = s; input.menu(s !== 'play'); sound.pause(s === 'paused');
+    if (s === 'play') { document.activeElement?.blur(); navigator.wakeLock?.request('screen').then(w => { wake = w; }, () => {}); }
+    else { menu.open(input.device !== 'touch'); wake?.release().catch(() => {}); wake = null; }
+  };
+  const note = (() => { let t; return s => { $('note').textContent = s; $('note').classList.add('on'); clearTimeout(t); t = setTimeout(() => $('note').classList.remove('on'), 4000); }; })();
+  const drive = () => {
+    // These need a tap or key press, so ask for them all before anything is awaited.
+    if (input.device === 'touch') {
+      if (body.steer === 'tilt' && input.tilt.status !== 'on') chooseSteering('tilt').then(ok => { if (!ok) note(TILT_PROBLEM[input.tilt.status] ?? 'Tilt steering is not available.'); });
+      if (!document.fullscreenElement) goFull();
+    }
+    sound.start(); setState('play');
+  };
+  const pause = () => { if (state === 'play') setState('paused'); };
+  const goFull = () => document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) pause(); });
+
+  // ---------------------------------------------------------------- settings
+  const TILT_PROBLEM = {
+    insecure: 'Tilt steering only works over https.', missing: 'No motion sensor found, so steering stays on touch.',
+    denied: 'Motion access was refused, so steering stays on touch. Reload the page to be asked again.',
+  };
+  async function chooseSteering(v) {
+    const ok = v !== 'tilt' || await input.tilt.enable(), problem = ok ? '' : TILT_PROBLEM[input.tilt.status];
+    input.steering = body.steer = ok ? v : 'touch'; menu.show('steering', body.steer); if (ok) store('steering', v);
+    $('tiltnote').textContent = problem; $('tiltnote').hidden = !problem; return ok;
+  }
+  const setLock = v => { input.tilt.lock = clamp(Number(v) || 25, 10, 45); menu.show('lock', input.tilt.lock); store('lock', input.tilt.lock); $('lockhelp').textContent = `Full lock at ${input.tilt.lock}°. Lower is twitchier.`; };
+  const setSound = on => { sound.setMuted(!on); menu.show('sound', on ? 'on' : 'off'); store('sound', on ? 'on' : 'off'); };
+  const setLights = on => { lights = on; menu.show('lights', on ? 'on' : 'off'); R.dirty = true; };
+  menu.onSet = (name, v) => ({ steering: () => chooseSteering(v), lock: () => setLock(v), quality: () => { setQuality(v); if (state === 'paused') refresh(car.x, car.z); }, sound: () => setSound(v === 'on'), lights: () => setLights(v === 'on') })[name]();
+
   // ---------------------------------------------------------------- controls
-  input.onFirst = () => { sound.start(); $('help').classList.add('off'); };
   const far = () => { const r = () => (Math.random() * 2 - 1) * 5e9; goTo(r(), r()); };
-  input.onKey = code => ({
-    KeyC: () => { mode = (mode + 1) % 3; fly = null; }, KeyR: () => goTo(car.x, car.z, false),KeyT: far, KeyL: () => { lights = !lights; },
-    KeyM: () => sound.setMuted(!sound.muted), KeyH: () => $('help').classList.toggle('off'),
-    KeyF: () => { fly = fly ? null : { x: cam.x, y: cam.y + 2, z: cam.z, yaw: cam.yaw, pitch: cam.pitch }; input.orbit.x = input.orbit.y = 0; },
-  })[code]?.();
-  $('quality').onchange = e => { setQuality(e.target.value); e.target.blur(); };
-  $('start').onclick = input.onFirst;
+  menu.onDo = what => ({
+    drive, reset: () => { goTo(car.x, car.z, false); drive(); }, far: () => { far(); drive(); },
+    full: () => document.fullscreenElement ? document.exitFullscreen() : goFull(),
+    centre: () => { input.tilt.centre(); store('zero', input.tilt.zero); },
+  })[what]();
+  input.onNav = dir => dir === 'pause' ? drive() : menu.nav(dir);
+  input.onAction = what => ({
+    pause, camera: () => { mode = (mode + 1) % 3; fly = null; }, reset: () => goTo(car.x, car.z, false), far, lights: () => setLights(!lights), mute: () => setSound(sound.muted),
+    fly: () => { fly = fly ? null : { x: cam.x, y: cam.y + 2, z: cam.z, yaw: cam.yaw, pitch: cam.pitch }; input.orbit.x = input.orbit.y = 0; },
+  })[what]();
+  input.onDevice = d => { body.device = d; };
+  input.onGesture = () => sound.wake();
+  const canTouch = navigator.maxTouchPoints > 0;
+  if (canTouch) body.cantouch = ''; if (document.fullscreenEnabled) body.canfull = '';
+  input.use(matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys');
+  setLock(store('lock')); setSound(store('sound') !== 'off'); setLights(true); input.tilt.zero = Number(store('zero')) || 0;
+  // A remembered choice of tilt is switched on by the first tap on Drive.
+  body.steer = input.steering = canTouch && store('steering') === 'tilt' ? 'tilt' : 'touch'; menu.show('steering', body.steer);
 
   // ---------------------------------------------------------------- traffic and particles
   let traffic = [];
@@ -106,7 +155,7 @@ async function main() {
       puffs.push({ x: car.x - c * 1.7 - s * e, y: .15, z: car.z - s * 1.7 + c * e, vx: car.vx * .55 + j() * 2, vy: 1 + Math.random() * (1 + sp * .05), vz: car.vz * .55 + j() * 2, r: .15, g: 1.4 + sp * .04, a: .16 + .10 * car.wet, life: 1, k: 1.5, c: .34 });
     }
     if (car.impact > lastImpact + 1.5) {
-      sound.crash(car.impact); shake = Math.min(1, car.impact / 12);
+      sound.crash(car.impact); input.rumble(car.impact / 12, 120 + car.impact * 15); shake = Math.min(1, car.impact / 12);
       for (let k = 0; k < car.impact * 5 && puffs.length < 500; k++) { const j = () => Math.random() - .5;
         puffs.push({ x: car.x + c * 2 + j() * 2, y: .5, z: car.z + s * 2 + j() * 2, vx: car.vx * .4 + j() * 10, vy: Math.random() * 6, vz: car.vz * .4 + j() * 10, r: .035, g: 0, a: 1, life: 1, k: 1.6, c: 14 }); }
     }
@@ -192,14 +241,19 @@ async function main() {
       const z = zoneName(car.x, car.z); if (z !== zone) { zone = z; toast(z); } }
   }
 
-  setQuality(QUALITY[params.get('quality')] ? params.get('quality') : QUALITY[store('quality')] ? store('quality') : 'medium');
+  setQuality(QUALITY[params.get('quality')] ? params.get('quality') : QUALITY[store('quality')] ? store('quality') : body.device === 'touch' ? 'low' : 'medium');
   goTo(Number(params.get('x') ?? 0), Number(params.get('z') ?? 0));
   // For tests and tinkering: advance and draw without the clock.
-  window.nocturnia = { R, car, cam, x, goTo, step, draw, hud, setMode: m => { mode = m; }, setFly: f => { fly = f; }, stop: () => { running = false; }, set flash(v) { flash = v; }, hold: v => { auto = v; } };
-  let last = performance.now(), running = true; $('loading').remove();
+  window.nocturnia = { R, input, get state() { return state; }, car, cam, x, goTo, step, draw, hud, setMode: m => { mode = m; }, setFly: f => { fly = f; }, stop: () => { running = false; }, set flash(v) { flash = v; }, hold: v => { auto = v; } };
+  let last = performance.now(), running = true; $('loading').remove(); menu.open(input.device !== 'touch');
   const loop = now => {
     if (!running) return; const ms = now - last; last = now; const dt = clamp(ms / 1000, 0, .1); fps = lerp(fps, 1000 / Math.max(ms, 1), .05);
-    adapt(ms); step(dt); draw(dt); hud(dt); requestAnimationFrame(loop);
+    requestAnimationFrame(loop); input.poll(dt);
+    const odd = input.padOdd; if ($('padodd').hidden === !!odd) { $('padodd').hidden = !odd; $('padodd').textContent = odd ? `This browser doesn't know the button layout of "${odd}", so it can't be used here. Another browser may.` : ''; }
+    // While paused, only redraw when the size or a setting changed.
+    if (state === 'paused') { if (R.stale()) draw(0); return; }
+    adapt(ms); if (state === 'start') step(dt, { gas: 0, brake: 0, steer: 0, hand: 1 }); else step(dt);
+    draw(dt); hud(dt);
   };
   requestAnimationFrame(loop);
 }

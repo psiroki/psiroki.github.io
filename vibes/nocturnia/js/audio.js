@@ -1,7 +1,7 @@
 // All sound is synthesised: rain, engine, tyres, crashes, thunder. Browsers only allow
 // audio after a key press or click, so start() is called from the first one.
 export class Sound {
-  ctx = null; muted = false;
+  ctx = null; muted = false; paused = false;
   start() {
     if (this.ctx) return;
     const c = this.ctx = new AudioContext(), t = c.currentTime;
@@ -19,6 +19,9 @@ export class Sound {
       const o = c.createOscillator(), a = c.createGain(); o.type = type; a.gain.value = g; o.connect(a).connect(this.engF); o.start(); return [o, k]; });
     this.engF.connect(this.eng).connect(this.out);
   }
+  pause(p) { this.paused = p; if (p) this.ctx?.suspend(); else this.ctx?.resume(); }
+  // Browsers may start audio suspended (after a gamepad press) or interrupt it (phone calls).
+  wake() { if (this.ctx && !this.paused && this.ctx.state !== 'running') this.ctx.resume(); }
   setMuted(m) { this.muted = m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : .7, this.ctx.currentTime, .1); }
   burst(freq, gain, decay, delay = 0) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();

@@ -16,7 +16,8 @@ export class Renderer {
   constructor(canvas) {
     const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('Nocturnia needs WebGL2, which this browser or graphics driver does not offer.');
-    if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('Nocturnia needs floating-point render targets (EXT_color_buffer_float).');
+    // Either one makes RGBA16F renderable; some phones only have the second.
+    if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('Nocturnia needs floating-point render targets (EXT_color_buffer_float).');
     gl.getExtension('OES_texture_float_linear');
     this.canvas = canvas; this.chunks = new Map(); this.scale = 1; this.setQuality('high');
     this.prog = {};
@@ -117,6 +118,8 @@ export class Renderer {
     const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER); if (st !== gl.FRAMEBUFFER_COMPLETE) throw new Error(`Render target failed: 0x${st.toString(16)}`);
     return t;
   }
+  // Whether the last drawn frame no longer fits the page or the settings.
+  stale() { const c = this.canvas, d = Math.min(devicePixelRatio || 1, 1.5); return this.dirty || c.width !== Math.max(2, Math.round(c.clientWidth * d)) || c.height !== Math.max(2, Math.round(c.clientHeight * d)); }
   resize() {
     const gl = this.gl, dpr = Math.min(devicePixelRatio || 1, 1.5), cw = Math.max(2, Math.round(this.canvas.clientWidth * dpr)), ch = Math.max(2, Math.round(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; this.dirty = true; }

@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#05060b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Nocturnia</title>
 <meta name="description" content="Drive through an infinite neon city where it is always night and always raining. Runs in the browser with WebGL2.">
 <link rel="canonical" href="https://psiroki.github.io/vibes/nocturnia/">
@@ -22,49 +25,55 @@
 <meta name="twitter:image" content="https://psiroki.github.io/vibes/nocturnia/cover.jpg">
 <meta name="twitter:image:alt" content="A low-slung car on a wet avenue at night, neon signs mirrored in the road, under the title Nocturnia.">
 <link rel="icon" href="data:,">
-<style>
-  html, body { margin: 0; height: 100%; background: #05060b; color: #dfe8ff; overflow: hidden; font: 14px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
-  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  .hud { position: fixed; pointer-events: none; text-shadow: 0 0 12px #000; }
-  #dash { right: 28px; bottom: 22px; text-align: right; }
-  #speed { font-size: 64px; font-weight: 200; line-height: 1; font-variant-numeric: tabular-nums; }
-  #dash small { color: #8fa3cc; }
-  #map { left: 22px; bottom: 22px; width: 170px; height: 170px; border-radius: 50%; background: #070a14aa; border: 1px solid #5cf2ff44; }
-  #zone { left: 0; right: 0; top: 13%; text-align: center; font-size: 34px; font-weight: 200; letter-spacing: .22em; opacity: 0; transition: opacity 1.2s; }
-  #zone.on { opacity: 1; }
-  #settings { position: fixed; right: 20px; top: 16px; display: flex; gap: 10px; align-items: center; opacity: .55; }
-  #settings:hover, #settings:focus-within { opacity: 1; }
-  select, button { font: inherit; color: inherit; background: #0c1122cc; border: 1px solid #5cf2ff55; border-radius: 6px; padding: 5px 10px; }
-  option { background: #0c1122; }
-  #help { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #070a14d9; border: 1px solid #5cf2ff33; border-radius: 12px; padding: 26px 34px; max-width: calc(100vw - 100px); }
-  #help.off { display: none; }
-  #help h1 { margin: 0 0 4px; font-weight: 200; letter-spacing: .3em; font-size: 30px; }
-  #help p { margin: 0 0 16px; color: #8fa3cc; }
-  #help a { color: #5cf2ff; }
-  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 20px; margin: 0 0 18px; } dt { color: #5cf2ff; } dd { margin: 0; }
-  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #05060b; letter-spacing: .1em; padding: 30px; white-space: pre-wrap; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
-<body>
-<canvas id="view"></canvas>
-<div class="hud" id="zone"></div>
-<canvas class="hud" id="map" width="340" height="340"></canvas>
-<div class="hud" id="dash"><div id="speed">0</div><small>km/h</small></div>
-<div id="settings"><span id="stats"></span><label>Quality <select id="quality"><option>low</option><option>medium</option><option>high</option><option>ultra</option></select></label></div>
-<div id="help">
-  <h1>NOCTURNIA</h1>
-  <p>The infinite city. It is night, and it is raining.</p>
-  <dl>
-    <dt>W A S D / arrows</dt><dd>Drive</dd>
-    <dt>Space</dt><dd>Handbrake</dd>
-    <dt>C</dt><dd>Change camera (drag to look around)</dd>
-    <dt>R</dt><dd>Back onto the road</dd>
-    <dt>T</dt><dd>Travel somewhere very far away</dd>
-    <dt>F</dt><dd>Fly: arrows, Q and E, Shift for speed</dd>
-    <dt>L / M / H</dt><dd>Lights, mute, this help</dd>
-  </dl>
-  <p>This is city <a id="seed"></a>. Follow the link to keep it or share it.</p>
-  <button id="start">Drive</button>
+<body data-state="start" data-device="keys">
+<div id="game">
+  <canvas id="view"></canvas>
+  <div class="hud" id="zone"></div>
+  <div class="hud" id="note" role="status"></div>
+  <canvas class="hud" id="map" width="340" height="340"></canvas>
+  <div class="hud" id="dash"><div id="speed">0</div><small>km/h</small></div>
+  <div class="hud" id="stats"></div>
+
+  <div id="touch">
+    <div id="wheel"><i></i><u></u></div>
+    <button id="hand" data-hold="hand">Drift</button>
+    <button id="brake" data-hold="brake">Brake</button>
+    <button id="gas" data-hold="gas">Gas</button>
+    <div id="tools">
+      <button data-act="reset" aria-label="Back onto the road"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/></svg></button>
+      <button data-act="camera" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+      <button data-act="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    </div>
+  </div>
+
+  <div id="menu">
+    <div id="panel">
+      <header><h1>NOCTURNIA</h1><p class="startonly">The infinite city. It is night, and it is raining.</p><p class="pausedonly">Paused</p></header>
+      <div id="go">
+        <div class="row main"><button data-do="drive"><span class="startonly">Drive</span><span class="pausedonly">Resume</span></button></div>
+        <div class="row pausedonly"><button data-do="reset">Back onto the road</button></div>
+        <div class="row"><button data-do="far">Travel very far away</button></div>
+        <div class="row fullonly"><button data-do="full">Full screen on or off</button></div>
+      </div>
+      <div id="set">
+        <div class="row touchonly" data-set="steering"><span>Steering</span><div class="choice"><button data-v="touch">Touch</button><button data-v="tilt">Tilt</button></div><p class="tiltnote" id="tiltnote" role="status" hidden></p></div>
+        <div class="row touchonly tiltonly" data-set="lock"><label for="lock">Tilt range</label><input id="lock" type="range" min="10" max="45" step="5" aria-describedby="lockhelp"><p class="tiltnote" id="lockhelp"></p></div>
+        <div class="row touchonly tiltonly"><span>Straight ahead</span><button data-do="centre">Use how I'm holding it now</button></div>
+        <div class="row" data-set="quality"><span>Quality</span><div class="choice"><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button><button data-v="ultra">Ultra</button></div></div>
+        <div class="row" data-set="sound"><span>Sound</span><div class="choice"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+        <div class="row" data-set="lights"><span>Headlights</span><div class="choice"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+      </div>
+      <footer>
+        <p class="how keys"><span><b>WASD</b> or arrows drive</span><span><b>Space</b> handbrake</span><span><b>C</b> camera, drag to look</span><span><b>R</b> back on the road</span><span><b>F</b> fly, with arrows, Q, E, Shift</span><span><b>L</b> lights</span><span><b>M</b> mute</span><span><b>Esc</b> or <b>P</b> pause</span></p>
+        <p class="how pad"><span><b>Triggers</b> gas and brake</span><span><b>Left stick</b> steer</span><span><b>Right stick</b> look</span><span><b>A</b> handbrake</span><span><b>X</b> lights</span><span><b>Y</b> camera</span><span><b>Select</b> back on the road</span><span><b>Start</b> pause</span></p>
+        <p class="how touch"><span><b>Drift</b> is the handbrake</span><span><b>Drag</b> the scenery to look around</span></p>
+        <p id="padodd" hidden></p>
+        <p>This is city <a id="seed"></a>. Open the link to keep it or share it.</p>
+      </footer>
+    </div>
+  </div>
 </div>
 <div id="loading">Raining…</div>
 <script type="module" src="js/main.js"></script>
