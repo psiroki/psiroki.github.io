@@ -1,4 +1,4 @@
-import { loadCity } from './wasm.js';
+import { loadCity, drawCross } from './wasm.js';
 import { Renderer, QUALITY } from './renderer.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -61,12 +61,16 @@ async function main() {
   function drawMap() {
     const S = $('map').width, k = S / 420; map.setTransform(1, 0, 0, 1, 0, 0); map.clearRect(0, 0, S, S);
     map.translate(S / 2, S * .62); map.rotate(-car.h - Math.PI / 2); map.scale(k, k);
+    const churches = [];
     for (const c of R.chunks.values()) {
       const ox = c.x - car.x, oz = c.z - car.z; if (Math.abs(ox + D / 2) > 480 || Math.abs(oz + D / 2) > 480) continue;
-      for (let b = 0; b < c.blocks.length; b += 5) { const [x0, z0, x1, z1, kind] = c.blocks.subarray(b, b + 5); map.fillStyle = ['#1d2440cc', '#12302acc', '#7a1f6acc', '#8a5a18cc'][kind]; map.fillRect(ox + x0, oz + z0, x1 - x0, z1 - z0); }
+      for (let b = 0; b < c.blocks.length; b += 5) { const [x0, z0, x1, z1, kind] = c.blocks.subarray(b, b + 5); map.fillStyle = ['#1d2440cc', '#12302acc', '#7a1f6acc', '#8a5a18cc', '#7d6440cc'][kind]; map.fillRect(ox + x0, oz + z0, x1 - x0, z1 - z0); if (kind === 4) churches.push([ox + (x0 + x1) / 2, oz + (z0 + z1) / 2]); }
     }
     map.fillStyle = '#ff5c4d'; for (const t of traffic) map.fillRect(t.x - car.x - 3, t.z - car.z - 3, 6, 6);
     map.setTransform(1, 0, 0, 1, S / 2, S * .62); map.fillStyle = '#5cf2ff'; map.beginPath(); map.moveTo(0, -9); map.lineTo(6, 7); map.lineTo(-6, 7); map.fill();
+    // A cross on every church in view, upright whichever way the map turns.
+    const c = Math.cos(-car.h - Math.PI / 2) * k, s = Math.sin(-car.h - Math.PI / 2) * k; map.setTransform(1, 0, 0, 1, S / 2, S * .62); map.fillStyle = '#ffd9a0';
+    for (const [dx, dz] of churches) drawCross(map, dx * c - dz * s, dx * s + dz * c, 24);
   }
   const toast = (() => { let t; return s => { $('zone').textContent = s; $('zone').classList.add('on'); clearTimeout(t); t = setTimeout(() => $('zone').classList.remove('on'), 3500); }; })();
 

@@ -41,22 +41,25 @@
   <span id="info"></span>
 </div>
 <script type="module">
-import { loadCity } from './js/wasm.js';
+import { loadCity, drawCross } from './js/wasm.js';
 const { x, city } = await loadCity(), $ = id => document.getElementById(id), c = $('c'), g = c.getContext('2d'), D = 240;
 let cx = 0, cz = 0, scale = .6, cache = new Map(), queued = false, mouse = [0, 0];
-const COL = ['#26305a', '#1d4a3a', '#b02c92', '#d48a26'];
+const COL = ['#26305a', '#1d4a3a', '#b02c92', '#d48a26', '#7d6a48'];
 const chunk = (i, j) => { const k = i + ',' + j; let v = cache.get(k); if (!v) { if (cache.size > 6000) cache.clear(); const q = city.chunk(i, j); v = { blocks: q.blocks, cols: q.cols, roads: q.roads }; cache.set(k, v); } return v; };
 function draw() {
   queued = false; const w = c.width = innerWidth * devicePixelRatio, h = c.height = innerHeight * devicePixelRatio, k = scale * devicePixelRatio;
+  const marks = [];
   // Draw relative to the centre: canvas transforms lose precision far from the origin.
   const T = (ox, oz) => g.setTransform(k, 0, 0, k, w / 2 + (ox - cx) * k, h / 2 + (oz - cz) * k);
   for (let j = Math.floor((cz - h / 2 / k) / D) - 1; j <= (cz + h / 2 / k) / D + 1; j++) for (let i = Math.floor((cx - w / 2 / k) / D) - 1; i <= (cx + w / 2 / k) / D + 1; i++) {
     const q = chunk(i, j); T(i * D, j * D);
-    for (let b = 0; b < q.blocks.length; b += 5) { g.fillStyle = COL[q.blocks[b + 4]]; g.fillRect(q.blocks[b], q.blocks[b + 1], q.blocks[b + 2] - q.blocks[b], q.blocks[b + 3] - q.blocks[b + 1]); }
+    for (let b = 0; b < q.blocks.length; b += 5) { if (q.blocks[b + 4] === 4) marks.push([i * D + (q.blocks[b] + q.blocks[b + 2]) / 2, j * D + (q.blocks[b + 1] + q.blocks[b + 3]) / 2]); g.fillStyle = COL[q.blocks[b + 4]]; g.fillRect(q.blocks[b], q.blocks[b + 1], q.blocks[b + 2] - q.blocks[b], q.blocks[b + 3] - q.blocks[b + 1]); }
     if (scale > .9) { g.fillStyle = '#4a5aa0'; for (let b = 0; b < q.cols.length; b += 4) g.fillRect(q.cols[b] + .3, q.cols[b + 1] + .3, Math.max(.4, q.cols[b + 2] - q.cols[b] - .6), Math.max(.4, q.cols[b + 3] - q.cols[b + 1] - .6)); }
     if ($('roads').checked) { g.strokeStyle = '#5cf2ff'; for (let r = 0; r < q.roads.length; r += 5) { const [ax, m, lo, hi, rw] = q.roads.subarray(r, r + 5); g.lineWidth = rw / 12; g.beginPath(); ax ? (g.moveTo(m, lo), g.lineTo(m, hi)) : (g.moveTo(lo, m), g.lineTo(hi, m)); g.stroke(); } }
   }
-  g.setTransform(1, 0, 0, 1, 0, 0); const bar = 10 ** Math.floor(Math.log10(300 / scale)); g.fillStyle = '#dfe8ff'; g.fillRect(20, h - 24, bar * k, 3); g.font = `${13 * devicePixelRatio}px system-ui`; g.fillText(bar + ' m', 20, h - 32);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  for (const [a, b] of marks) { const s = Math.max(16, 26 * scale) * devicePixelRatio, px = w / 2 + (a - cx) * k, pz = h / 2 + (b - cz) * k; g.fillStyle = '#070a14'; drawCross(g, px, pz, s * 1.3); g.fillStyle = '#ffd9a0'; drawCross(g, px, pz, s); }
+  const bar = 10 ** Math.floor(Math.log10(300 / scale)); g.fillStyle = '#dfe8ff'; g.fillRect(20, h - 24, bar * k, 3); g.font = `${13 * devicePixelRatio}px system-ui`; g.fillText(bar + ' m', 20, h - 32);
   const mx = cx + (mouse[0] - innerWidth / 2) / scale, mz = cz + (mouse[1] - innerHeight / 2) / scale; $('info').textContent = `${Math.round(mx).toLocaleString()}, ${Math.round(mz).toLocaleString()} m`;
   $('drive').href = `index.html?seed=${$('seed').value}&x=${Math.round(cx)}&z=${Math.round(cz)}`;
 }
