@@ -1,0 +1,65 @@
+name: Deploy vibes/nocturnia to master
+
+on:
+  push:
+    branches:
+      - 'vibes/nocturnia/master'
+    paths:
+      - 'web/**'
+      - '.github/workflows/deploy-nocturnia.yml'
+
+permissions:
+  contents: write
+  pages: write # to request the Pages build
+
+concurrency:
+  group: deploy-nocturnia
+
+jobs:
+  copy-to-master:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source branch
+        uses: actions/checkout@v7
+        with:
+          path: source
+
+      - name: Checkout master branch
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          path: target
+
+      - name: Sync web/ to target/vibes/nocturnia/
+        run: |
+          rm -rf target/vibes/nocturnia
+          mkdir -p target/vibes/nocturnia
+          cp -r source/web/. target/vibes/nocturnia/
+
+      - name: Commit and push to master
+        id: push
+        working-directory: target
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vibes/nocturnia
+          if git diff --staged --quiet; then
+            echo "No changes in web/ to deploy."
+            exit 0
+          fi
+          git commit -m "Deploy vibes/nocturnia (${{ github.sha }})"
+          for attempt in 1 2 3 4 5; do
+            if git push; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git pull --rebase
+          done
+          exit 1
+
+      # Pushes made with GITHUB_TOKEN don't start a Pages build by themselves.
+      - name: Request a Pages build
+        if: steps.push.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"
