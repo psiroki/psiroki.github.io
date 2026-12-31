@@ -1,5 +1,6 @@
 // Renders the 1200x630 link preview image from the game. Usage:
-//   node test/shot.mjs web 'index.html?auto=0&quality=ultra' test/cover.mjs
+//   node test/shot.mjs web 'index.html?seed=1&auto=0&quality=ultra' test/cover.mjs
+// The spots below belong to seed 1; without a seed the game picks a random city.
 // Set COVER=all to render every candidate as cover-<n>.jpg instead of just the chosen one.
 const SPOTS = [
   // place, seconds of driving, camera: distance, angle off the car's tail, height, pitch

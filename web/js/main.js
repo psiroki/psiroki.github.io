@@ -9,7 +9,9 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 
 async function main() {
   const { x, city } = await loadCity(), R = new Renderer($('view')), input = new Input($('view')), sound = new Sound();
-  const seed = (Number(params.get('seed') ?? 1) >>> 0) || 1; x.set_seed(seed);
+  // A different city every time, unless the address names one.
+  const seed = (Number(params.get('seed')) >>> 0) || 1 + Math.floor(Math.random() * 999999); x.set_seed(seed);
+  $('seed').textContent = seed; $('seed').href = `?seed=${seed}`;
   let auto = params.get('auto') !== '0';
   const setQuality = q => { R.setQuality(q); R.scale = 1; x.traffic_want(QUALITY[q].traffic); $('quality').value = q; store('quality', q); refreshed = null; };
   let refreshed = null;
@@ -164,7 +166,7 @@ async function main() {
     else if (good > 6 && R.scale < ceiling * .95) { R.scale = Math.min(ceiling * .95, R.scale * 1.06); R.dirty = true; good = 0; }
   }
 
-  const neon = [[1, .08, .45], [1, .25, .05], [.1, 1, .5], [.15, .45, 1]], fogC = [.05, .035, .08], glow = [.1, .8, 1];
+  const neon = [[1, .08, .45], [1, .25, .05], [.1, 1, .5], [.15, .45, 1]], fogC = [.05, .035, .08];
   let sinceField = 9, target = fogC, fps = 60;
   function step(dt, ctl = input.read(dt, car.speed)) {
     time += dt; if (fly) ctl = { gas: 0, brake: 0, steer: 0, hand: 1 };
@@ -181,7 +183,7 @@ async function main() {
   }
   function draw(dt) {
     const fl = flash > 0 ? flash * flash * (.35 + .65 * (Math.sin(flash * 40) > 0)) * .5 : 0, puffN = particles(dt), haloN = fillHalos();
-    R.render({ cam, time, car, traffic, lights, fog: fogC, flash: fl, halos, haloN, puffs: puffData, puffN, glow, showCar: fly || mode !== 2,
+    R.render({ cam, time, car, traffic, lights, fog: fogC, flash: fl, halos, haloN, puffs: puffData, puffN, showCar: fly || mode !== 2,
       vel: fly ? [0, 0, 0] : [car.vx, 0, car.vz], drops: mode === 2 ? 1 : .55, fade });
   }
   function hud(dt) {

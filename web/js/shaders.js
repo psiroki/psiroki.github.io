@@ -10,7 +10,7 @@ layout(std140) uniform Frame {
   vec4 uFog;      // rgb, w: density
   vec4 uView;     // x: view distance, y: 1 or -1 when mirrored, zw: target size
   vec4 uTail;     // tail light position, w: strength
-  vec4 uGlow;     // underglow rgb, w: heading
+  vec4 uCar;      // xy: heading as a direction, z: shadow strength
 };
 // The built-in smoothstep is undefined for falling edges (a > b), which are used throughout.
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
@@ -292,9 +292,11 @@ void main() {
     }
     float f = mix(.10, 1., pow(1. - max(dot(nn, v), 0.), 3.2));
     c += r / ws * f * mix(kind == 5 ? .30 : .55, 1.05, wet);
-    vec2 q = p.xz - (uHead.xz + uTail.xz) * .5; float h = uGlow.w;      // neon under the car
-    q = abs(vec2(q.x * cos(h) + q.y * sin(h), -q.x * sin(h) + q.y * cos(h))) - vec2(1.9, .7);
-    c += uGlow.rgb * exp(-length(max(q, 0.)) * 2.6) * (.12 + alb * 3.);
+    // Soft contact shadow under the car. It dims the reflections too: on a wet road, a shadow
+    // that only blocked direct light would hardly show.
+    vec2 q = p.xz - (uHead.xz + uTail.xz) * .5, d = uCar.xy;
+    q = abs(vec2(dot(q, d), dot(q, vec2(-d.y, d.x)))) - vec2(1.85, .62);
+    float gap = length(max(q, 0.)); c *= 1. - uCar.z * exp(-gap * gap * 5.);
   }
   o = vec4(fogged(c, p), kind == 7 || kind == 8 ? paint : 1.);
 }`;
@@ -353,6 +355,21 @@ void main() {
 const HALO_FS = `
 in vec2 vQ; in vec3 vC; out vec4 o;
 void main() { float r = length(vQ); if (r > 1.) discard; float a = 1. - r; o = vec4(vC * (a * a * .35 + pow(a, 7.) * 2.2), 0); }`;
+
+// Contact shadows of traffic: quads that darken the road. The player's car has its shadow in
+// the ground shader, where it follows the kerb. iA: position, half length; iB: heading, half width, strength.
+const SHADOW_VS = `
+layout(location=0) in vec2 aQ; layout(location=1) in vec4 iA; layout(location=2) in vec4 iB;
+out vec2 vQ; flat out vec3 vS;
+void main() {
+  vec2 half_ = vec2(iA.w, iB.z), d = iB.xy; vQ = aQ * (half_ + .8);
+  vec3 p = vec3(iA.xyz) + vec3(d.x, 0, d.y) * vQ.x + vec3(-d.y, 0, d.x) * vQ.y;
+  vS = vec3(half_ - vec2(.40, .36), iB.w * exp(-length(p.xz) * uFog.w));
+  gl_Position = uVP * vec4(p.x, p.y - uCam.y, p.z, 1);
+}`;
+const SHADOW_FS = `
+in vec2 vQ; flat in vec3 vS; out vec4 o;
+void main() { float gap = length(max(abs(vQ) - vS.xy, 0.)); o = vec4(0, 0, 0, vS.z * exp(-gap * gap * 5.)); }`;
 
 const HOLO_FS = `
 in vec3 vP; in vec3 vL; flat in vec3 vN; flat in vec3 vS; flat in vec4 vC; flat in ivec2 vK; out vec4 o;
@@ -497,7 +514,7 @@ void main() {
 const L = HEAD + HASH + LIGHT;
 export const PROGRAMS = {
   box: [HEAD + BOX_VS, L + BOX_FS], ground: [HEAD + BOX_VS, L + GROUND_FS], holo: [HEAD + BOX_VS, HEAD + HOLO_FS],
-  car: [HEAD + CAR_VS, L + CAR_FS], halo: [HEAD + HALO_VS, HEAD + HALO_FS],
+  shadow: [HEAD + SHADOW_VS, HEAD + SHADOW_FS], car: [HEAD + CAR_VS, L + CAR_FS], halo: [HEAD + HALO_VS, HEAD + HALO_FS],
   rain: [L + RAIN_VS, HEAD + RAIN_FS], splash: [L + SPLASH_VS, HEAD + SPLASH_FS], puff: [L + PUFF_VS, HEAD + PUFF_FS],
   sky: [HEAD + SKY_VS, L + SKY_FS], down: [FULL_VS, DOWN_FS], up: [FULL_VS, UP_FS], final: [FULL_VS, FINAL_FS],
 };

@@ -1,12 +1,12 @@
 // Runs the game in headless Chrome, takes screenshots and measures frame time.
-// Usage: node test/shot.mjs <output folder> [page, default index.html?auto=0]
+// Usage: node test/shot.mjs <output folder> [page, default index.html?seed=1&auto=0&quality=high] [script]
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const out = process.argv[2], page = process.argv[3] ?? 'index.html?auto=0&quality=high', script = process.argv[4];
+const out = process.argv[2], page = process.argv[3] ?? 'index.html?seed=1&auto=0&quality=high', script = process.argv[4];
 if (!out) { console.error('Usage: node test/shot.mjs <output folder> [page] [script file]'); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
 const root = new URL('../web/', import.meta.url).pathname, types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };

@@ -7,7 +7,7 @@ An infinite city where it is always night and always raining. Drive through it i
 
 Building needs clang with the wasm32 target and `wasm-ld`. There are no other dependencies.
 
-- `http://localhost:8080` is the game. Add `?seed=7` for another city, `?quality=low|medium|high|ultra`, `?x=…&z=…` to start elsewhere, and `?auto=0` to keep the resolution fixed.
+- `http://localhost:8080` is the game. It picks a random city each time; the help panel shows its number. Add `?seed=7` for a particular city, `?quality=low|medium|high|ultra`, `?x=…&z=…` to start elsewhere, and `?auto=0` to keep the resolution fixed.
 - `http://localhost:8080/map.html` is the street plan, with a link to drive at the spot you are looking at.
 
 ## Controls

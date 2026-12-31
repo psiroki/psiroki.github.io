@@ -33,6 +33,19 @@ c = run(1.2, .5, 0, 1, 1);
 check('handbrake slides', c[11] > .3, `slip ${c[11].toFixed(2)}`);
 c = run(4, 0, 0, 0, 0);
 check('recovers', c[11] < .1 && Math.abs(c[5]) < .2);
+// Handbrake turns at speed must end soon after the handbrake is released, not spin or skid on.
+for (const v of [60, 100, 140]) {
+  upTo(v);
+  for (let t = 0, st = 0; t < .7; t += FRAME) { st = Math.min(1, st + 3 * FRAME); run(FRAME, 0, 0, st, 1); }
+  c = car();
+  let t = 0, metres = 0, widest = 0;
+  do {
+    const p = c; c = run(FRAME, 1, 0, 0, 0); t += FRAME;
+    metres += Math.hypot(c[0] - p[0], c[1] - p[1]); widest = Math.max(widest, Math.abs(drift(c)));
+  } while (t < 8 && Math.abs(drift(c)) > 7);
+  check(`handbrake turn hooks up from ${v} km/h`, t < 1 && metres < 30 && widest < 60 && c[2] > .6,
+    `${t.toFixed(1)} s, ${metres.toFixed(0)} m, turned ${(c[2] * 57.3).toFixed(0)} deg`);
+}
 
 for (const [oi, oj] of [[0, 0], [20_000_000, -20_000_000]]) {
   const cx = oi * D, cz = oj * D, cols = [], blocks = [];

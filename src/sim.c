@@ -288,8 +288,9 @@ static double kerbAt(double x, double z) {
   return 0;
 }
 
-// Magic-formula tyre: sideways force as a share of the available grip.
-static double tyre(double slipAngle) { return sin_(1.55 * atan2_(9.5 * slipAngle, 1)); }
+// Magic-formula tyre: sideways force as a share of the available grip. The first number sets
+// how much is lost in a full slide: 1.3 keeps 89%, a realistic 1.55 only 65%.
+static double tyre(double slipAngle) { return sin_(1.3 * atan2_(11 * slipAngle, 1)); }
 
 // A bicycle model, with all forces per unit of mass.
 static void carStep(double dt, double gas, double brake, double st, double hand) {
@@ -304,7 +305,7 @@ static void carStep(double dt, double gas, double brake, double st, double hand)
   steer += clampd(want - steer, -3.2 * dt, 3.2 * dt);
 
   wet = puddle(me.x, me.z);
-  double mu = 1.32 * (1 - .32 * wet * clampd(sp / 25, 0, 1));
+  double mu = 1.4 * (1 - .2 * wet * clampd(sp / 25, 0, 1));
   double shift = clampd(accF / G * .5 / LL, -.2, .2);          // weight moves back under power
   double Nf = G * (Lb / LL - shift), Nr = G * (La / LL + shift);
 
@@ -324,8 +325,9 @@ static void carStep(double dt, double gas, double brake, double st, double hand)
   double low = maxd(sp, 3), dirf = vf < -.5 ? -1 : 1;
   double af = atan2_(vr + La * me.w, low) - steer * dirf, ar = atan2_(vr - Lb * me.w, low);
   double uf = Xf / (mu * Nf), ur = Xr / (mu * Nr);
-  double gf = sqrt_(1 - uf * uf * .8), gr = sqrt_(1 - ur * ur * .8) * (1 - .5 * hand);
-  double Yf = -mu * Nf * tyre(af) * gf, Yr = -mu * 1.04 * Nr * tyre(ar) * gr;
+  double gf = sqrt_(1 - uf * uf * .5), gr = sqrt_(1 - ur * ur * .5) * (1 - .55 * hand);
+  // The rear tyres grip better than the front, so without the handbrake the tail falls in line.
+  double Yf = -mu * Nf * tyre(af) * gf, Yr = -mu * 1.15 * Nr * tyre(ar) * gr;
 
   double cs = cos_(steer), ss = sin_(steer);
   double Fx = Xf * cs - Yf * ss + Xr - .00065 * vf * sp - .012 * vf;
@@ -334,6 +336,16 @@ static void carStep(double dt, double gas, double brake, double st, double hand)
   me.vx += (Fx * c - Fz * s) * dt; me.vz += (Fx * s + Fz * c) * dt;
   me.w += (La * (Yf * cs + Xf * ss) - Lb * Yr) / INERTIA * dt;
   me.w *= 1 - .6 * dt;
+
+  // Slide assist, for fun over realism. Past a small angle, sideways speed turns into forward
+  // speed, and rotation that would widen the slide is damped. The handbrake mostly disables it.
+  double side = atan2_(vr, sp), total = sqrt_(vf * vf + vr * vr);
+  double over = clampd((absd(side) - .10) / .35, 0, 1) * clampd(total / 4, 0, 1) * (1 - .85 * hand);
+  if (over > 0) {
+    double take = vr * 2.6 * over * dt, fwd = absd(take) * .7 * (vf < (gas > 0 ? -4 : 0) ? -1 : 1);
+    me.vx += fwd * c + take * s; me.vz += fwd * s - take * c;
+    if (me.w * side < 0) me.w *= 1 - 7 * over * dt;
+  }
   if (sp < .4 && gas == 0 && brake == 0) { me.vx *= 1 - 4 * dt; me.vz *= 1 - 4 * dt; me.w *= 1 - 6 * dt; }
   me.x += me.vx * dt; me.z += me.vz * dt; me.h += me.w * dt;
 
