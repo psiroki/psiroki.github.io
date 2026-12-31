@@ -29,4 +29,4 @@ W A S D or arrows drive, Space is the handbrake, C changes camera, R puts you ba
 
 `puddle()` exists twice, in `src/sim.c` and in the ground shader, so that the car slips exactly where the water is. Change both together.
 
-See `PLAN.md` for the design.
+See `PLAN.md` for the design and `MAP_GENERATION.md` for how the city is generated.
