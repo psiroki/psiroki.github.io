@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Maskable: the background fills the square and the N stays inside the central circle of radius 205. -->
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0a0a1c"/><stop offset="1" stop-color="#1d1238"/></linearGradient>
+    <linearGradient id="rain" x1="156" y1="120" x2="356" y2="340" gradientUnits="userSpaceOnUse"><stop stop-color="#ff2f9e"/><stop offset=".5" stop-color="#e9e4ff"/><stop offset="1" stop-color="#35e6ff"/></linearGradient>
+    <linearGradient id="wet" x2="0" y2="1"><stop stop-color="#0b0a1a" stop-opacity=".45"/><stop offset="1" stop-color="#0b0a1a"/></linearGradient>
+    <g id="n" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M156 120 356 340" stroke="url(#rain)"/>
+      <path d="M156 340V120" stroke="#ff2f9e"/>
+      <path d="M356 340V120" stroke="#35e6ff"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h512v376H0z"/>
+  <path fill="#0b0a1a" d="M0 376h512v136H0z"/>
+  <use href="#n" stroke-width="104" opacity=".12"/>
+  <use href="#n" stroke-width="74" opacity=".2"/>
+  <use href="#n" stroke-width="44"/>
+  <svg y="376" width="512" height="136" viewBox="0 376 512 136">
+    <use href="#n" stroke-width="50" transform="matrix(1 0 0 -1 0 752)"/>
+    <path fill="url(#wet)" d="M0 376h512v136H0z"/>
+  </svg>
+</svg>
