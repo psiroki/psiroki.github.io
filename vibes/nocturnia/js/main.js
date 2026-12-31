@@ -74,6 +74,7 @@ async function main() {
   // start: the menu over a living city. play: driving. paused: the menu over a frozen one.
   let state = 'start', wake = null;
   const setState = s => {
+    if (s === 'paused') $('perf').textContent = `While driving: ${Math.round(fps)} fps at ${Math.round(R.q.scale * R.scale * 100)}% resolution, ${R.quality} quality.`;
     state = body.state = s; input.menu(s !== 'play'); sound.pause(s === 'paused');
     if (s === 'play') { document.activeElement?.blur(); navigator.wakeLock?.request('screen').then(w => { wake = w; }, () => {}); }
     else { menu.open(input.device !== 'touch'); wake?.release().catch(() => {}); wake = null; }
@@ -241,7 +242,7 @@ async function main() {
       const z = zoneName(car.x, car.z); if (z !== zone) { zone = z; toast(z); } }
   }
 
-  setQuality(QUALITY[params.get('quality')] ? params.get('quality') : QUALITY[store('quality')] ? store('quality') : body.device === 'touch' ? 'low' : 'medium');
+  setQuality(QUALITY[params.get('quality')] ? params.get('quality') : QUALITY[store('quality')] ? store('quality') : 'medium');
   goTo(Number(params.get('x') ?? 0), Number(params.get('z') ?? 0));
   // For tests and tinkering: advance and draw without the clock.
   window.nocturnia = { R, input, get state() { return state; }, car, cam, x, goTo, step, draw, hud, setMode: m => { mode = m; }, setFly: f => { fly = f; }, stop: () => { running = false; }, set flash(v) { flash = v; }, hold: v => { auto = v; } };
