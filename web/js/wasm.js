@@ -20,3 +20,6 @@ export async function loadCity(source) {
       };
     } } };
 }
+
+// A Latin cross centred on (x, y).
+export function drawCross(g, x, y, s) { g.fillRect(x - s * .12, y - s * .5, s * .24, s); g.fillRect(x - s * .34, y - s * .26, s * .68, s * .24); }

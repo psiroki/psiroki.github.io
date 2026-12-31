@@ -8,7 +8,7 @@ Units are metres. x grows east, z grows south, y is up.
 
 1. The plane is divided into **districts** of about 240 m that interlock like a basket weave.
 2. Each district is cut by streets into **blocks**.
-3. Each block becomes buildings, a park, a plaza or a megatower.
+3. Each block becomes buildings, a park, a plaza, a megatower or a parish church.
 4. Built-up blocks are cut into **lots**, and each lot gets one building.
 5. Signs, lamps and rooftops are added.
 
@@ -33,6 +33,18 @@ Things that should change slowly across the city use **noise fields**: hashed va
 | Height | about 1,100 m | How tall buildings are; white street lamps in tall areas, orange elsewhere |
 | Neon | about 700 m | How many signs and neon outlines |
 | Palette | about 1,300 m | Which of four neon colour sets: magenta and cyan, ember, acid, ice |
+
+### There are no area types
+
+What looks like a highrise or a lowrise area is the height field being high or low there. The three fields are independent sliders, so every mix occurs. A district reads each of them once, at its centre, so everything inside it matches and changes happen at the avenues.
+
+| Height field | Typical building | Highest possible | Share of districts |
+|---|---|---|---|
+| 0 | 16 m | 25 m | 9% are exactly 0 |
+| 0.5 | 35 m | about 100 m | 80% are in between |
+| 1 | 70 m | about 290 m | 11% are exactly 1 |
+
+Highrise areas feel like a separate type because the bonus that makes skyscrapers grows with the square of the field. The lamps do switch hard, at 0.5. Parks, plazas, megatowers and the district names on screen don't depend on any field.
 
 ## Step 1: districts
 
@@ -79,14 +91,36 @@ The first rule that matches wins:
 
 | Block | Rule | Share of blocks |
 |---|---|---|
+| Church | It is the parish's church site (see below) | 0.7% |
 | Megatower | A landmark point falls on the block or its half of the surrounding roads, and the block is over 34 m on its short side | 0.3% |
-| Plaza | It is in a hub and under 52 m on its long side | 0.6% |
+| Plaza | It is in a hub and under 52 m on its long side | 0.4% |
 | Park | A 7% roll | 7% |
 | Buildings | Everything else | 92% |
 
 **Landmark points** keep megatowers rare but never far away: the world has a second grid of 900 m squares, and each has an 85% chance of holding one point at a hashed position. Points that land on a block too narrow for a tower are ignored.
 
 Shares were measured over 10,000 chunks of seed 1. Blocks cover about 56% of the ground, and roads the rest.
+
+### Parishes and churches
+
+A **parish** is 3 × 3 cells with their hubs, about 720 m across, so its borders run along avenues. Each has exactly one church.
+
+1. In 65% of parishes, the hubs get the first chance. A hub qualifies if the church would keep over 80% of its intended size there, and the best one wins. It then stays uncut, as an island for the church.
+2. Otherwise a hash picks one of the nine cells. Its blocks are cut as usual, and the church takes the one that keeps it biggest; among equals, the smallest.
+
+About 40% of churches end up on hubs. A site depends only on the parish's own indices, edges and height field, so any chunk can work it out alone. `church_site(a, b)` returns it. Both maps mark churches from the block kind, so the minimap only shows one once it is in range.
+
+The height field sets the size smoothly, and the type at two thresholds:
+
+| Height field | Church |
+|---|---|
+| Up to 0.33 | Village church: one tower by the door, a churchyard with trees |
+| 0.33 to 0.66 | Town church: longer, with a transept |
+| Over 0.66 | Cathedral: side aisles, twin towers, buttresses and a spire over the crossing |
+
+A church shrinks to fit a tight site, but its height gives way less than its footprint. Where the ground runs east to west, the altar is at the east end.
+
+Pitched roofs and spires are ordinary boxes that the vertex shader narrows towards the top.
 
 ## Step 4: lots and buildings
 
@@ -131,4 +165,4 @@ All coordinates are relative to the chunk's own grid square (`i * 240, j * 240`)
 
 Adding a random draw in the middle of a stream shifts every draw after it, so existing seeds will look different there.
 
-Run `make test` after every change. It checks, for three seeds, near the start and 4.8 billion metres out, that districts tile without gaps or overlaps, blocks never overlap, buildings stay inside their blocks, all roads connect, and the same chunk always comes out the same.
+Run `make test` after every change. It checks, for three seeds, near the start and 4.8 billion metres out, that districts tile without gaps or overlaps, blocks never overlap, buildings stay inside their blocks, all roads connect, every parish has exactly one church, and the same chunk always comes out the same.

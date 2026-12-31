@@ -6,7 +6,7 @@
 // Everything a chunk returns is relative to (i*D, j*D), so numbers stay small anywhere.
 //
 // CHANNELS: 10 district stream, 11 block stream, 20-21 height, 30-31 neon, 40-41 palette,
-//           60-63 megatowers, 80-81/84-85 avenue runs, 82/86 edge shifts
+//           60-63 megatowers, 70-72 parishes, 80-81/84-85 avenue runs, 82/86 edge shifts
 #include "base.h"
 
 uint32_t S = 1;
@@ -42,8 +42,8 @@ EXPORT(col_ptr) float *col_ptr(void) { return cols; }
 EXPORT(col_count) int col_count(void) { return nCol; }
 EXPORT(max_height) float max_height(void) { return maxH; }
 
-enum { K_BUILD, K_DARK, K_SIGN, K_POLE, K_LAMP, K_SLAB, K_BEACON, K_MARK, K_ZEBRA, K_HOLO, K_TREE };
-enum { B_BUILT, B_PARK, B_PLAZA, B_MEGA };
+enum { K_BUILD, K_DARK, K_SIGN, K_POLE, K_LAMP, K_SLAB, K_BEACON, K_MARK, K_ZEBRA, K_HOLO, K_TREE, K_STONE, K_ROOF };
+enum { B_BUILT, B_PARK, B_PLAZA, B_MEGA, B_CHURCH };
 
 typedef struct { float r, g, b; } Col;
 
@@ -125,7 +125,11 @@ typedef struct {
   double cx, cz;                       // absolute centre
   double height, neon; int pal; Col lamp;
   Rng rng;
+  int church, nLeaf;                   // a parish church stands here: collect the blocks, then choose
+  Node leaf[64];
 } Dist;
+
+static double heightAt(double x, double z) { return clampd((fbm(20, x / 1100, z / 1100) - .28) / .42, 0, 1); }
 
 static double cutWidth(int depth) { return depth == 0 ? 16 : depth == 1 ? 12 : 9; }
 
@@ -163,7 +167,7 @@ static void road(int axis, double c, double lo, double hi, double w, double trim
   else box(c - hw, 0, a, w, .01, b - a, K_MARK, 0, WHITE, -w);
 }
 
-static void fillBlock(Dist *d, Node n, int idx);
+static void fillBlock(Dist *d, Node n, int idx, int church);
 
 static void split(Dist *d, Node n, int depth, int *idx) {
   const double maxB = 1.6 * B, minB = 0.40 * B, tmin = 0.30;
@@ -174,7 +178,11 @@ static void split(Dist *d, Node n, int depth, int *idx) {
     double pr = clampd((maxd(vw, vh) / B - 0.8) / 0.9, 0, 0.95);
     if (rng(&d->rng) > pr) stop = 1;
   }
-  if (stop) { fillBlock(d, n, (*idx)++); return; }
+  if (stop) {
+    if (d->church && d->nLeaf < 64) d->leaf[d->nLeaf++] = n;
+    else fillBlock(d, n, (*idx)++, 0);
+    return;
+  }
   int vert = canV;
   if (canV && canH) {
     double a = vw / vh;
@@ -368,24 +376,146 @@ static void megatower(Dist *d, Rng *r, Rect q) {
   box(x - .8, y + 45, z - .8, 1.6, 1.6, 1.6, K_BEACON, rngu(r), (Col){1, .05, .03}, 1);
 }
 
-static void fillBlock(Dist *d, Node n, int idx) {
+// ---------------------------------------------------------------- parishes and their churches
+// A parish is 3 x 3 grid cells with their hubs, so its borders run along avenues. It has exactly
+// one church. The height field decides how big: a village church, a town church or a cathedral.
+typedef struct { double len, wid, nave, aisle, arm, wall; int rank; } Plan;
+static Plan planChurch(double h) {
+  Plan p; p.rank = h > .66 ? 2 : h > .33 ? 1 : 0;
+  p.len = 24 + 58 * h; p.nave = 8 + 7 * h; p.wall = 6.5 + 15 * h;
+  p.aisle = p.rank == 2 ? 5.5 : 0;                     // side aisles
+  p.arm = p.rank ? p.aisle + 3 + 3 * h : 0;            // how far the transept reaches past the nave
+  p.wid = p.nave + 2 * maxd(p.aisle, p.arm);
+  return p;
+}
+// How much of its intended size the church keeps on this ground, 1 = all of it.
+static double churchFit(Plan p, double w, double l) {
+  return mind(1, mind((maxd(w, l) - 2 * WALK - 2) / p.len, (mind(w, l) - 2 * WALK - 2) / p.wid));
+}
+static int div3(int a) { return a >= 0 ? a / 3 : -((2 - a) / 3); }
+
+// Where the church of parish (a, b) stands: cell (t = 0) or hub (t = 1) number (i, j).
+typedef struct { int t, i, j; } Site;
+static Site churchSite(int a, int b) {
+  static Site last; static int la, lb, have; static uint32_t ls;
+  if (have && la == a && lb == b && ls == S) return last;
+  int k = H2(70, a, b) % 9;
+  Site s = {0, 3 * a + k % 3, 3 * b + k / 3};
+  double best = .8;                                    // a hub has to suit the church to get it
+  if (R2(71, a, b) < .65) for (k = 0; k < 9; k++) {
+    int i = 3 * a + k % 3, j = 3 * b + k / 3; Rect q = hubRect(i, j);
+    double w = q.x1 - q.x0 - AVE, l = q.z1 - q.z0 - AVE;
+    if (w < 20 || l < 20) continue;
+    double f = churchFit(planChurch(heightAt((double)i * D + (q.x0 + q.x1) / 2, (double)j * D + (q.z0 + q.z1) / 2)), w, l);
+    if (f > best) { best = f; s = (Site){1, i, j}; }
+  }
+  last = s; la = a; lb = b; ls = S; have = 1;
+  return s;
+}
+static int siteOut[3];
+EXPORT(site_ptr) int *site_ptr(void) { return siteOut; }
+EXPORT(church_site) void church_site(int a, int b) { Site s = churchSite(a, b); siteOut[0] = s.t; siteOut[1] = s.i; siteOut[2] = s.j; }
+
+// Church coordinates: u runs from the front door (0) to the altar, v across, 0 in the middle.
+// k shrinks it to fit the ground; height gives way less (kv), so a tight site makes a slender church.
+typedef struct { double x, z, k, kv; int alongZ, flip; } Frame;
+static Rect place(Frame f, double u0, double u1, double v0, double v1) {
+  if (f.flip) { double t = u0; u0 = -u1; u1 = -t; }
+  u0 *= f.k; u1 *= f.k; v0 *= f.k; v1 *= f.k;
+  return f.alongZ ? (Rect){f.x + v0, f.z + u0, f.x + v1, f.z + u1} : (Rect){f.x + u0, f.z + v0, f.x + u1, f.z + v1};
+}
+static void part(Frame f, double u0, double u1, double v0, double v1, double y, double h, int kind, uint32_t seed, Col c, double param) {
+  Rect q = place(f, u0, u1, v0, v1);
+  box(q.x0, y * f.kv, q.z0, q.x1 - q.x0, h * f.kv, q.z1 - q.z0, kind, seed, c, param);
+}
+static void cross(Frame f, double u, double v, double y, double s) {
+  const Col c = {1, .80, .52};
+  part(f, u - .07 * s, u + .07 * s, v - .07 * s, v + .07 * s, y, s, K_BEACON, 0, c, 0);
+  part(f, u - .07 * s, u + .07 * s, v - .33 * s, v + .33 * s, y + .58 * s, .14 * s, K_BEACON, 0, c, 0);
+}
+static void church(Dist *d, Rng *r, Rect q, int rank) {
+  // The stones are repeated in BOX_FS.
+  static const Col STONE[4] = {{.33, .30, .25}, {.27, .13, .09}, {.35, .28, .18}, {.31, .32, .33}};   // limestone, brick, ochre plaster, pale
+  static const Col ROOF[3] = {{.045, .048, .058}, {.13, .055, .035}, {.07, .15, .12}};                // slate, tile, green copper
+  double w = q.x1 - q.x0, l = q.z1 - q.z0, tr = rng(r); Plan p = planChurch(d->height);
+  uint32_t si = rank == 2 ? 3 * (tr < .4) : rngu(r) % 4;   // roofs carry it as their seed, for the gable ends
+  Col st = STONE[si], rf = ROOF[rank == 2 ? 2 * (tr < .5) : rngu(r) % 3], sp = ROOF[rng(r) < .5 ? 2 : 0];
+  uint32_t seed = rngu(r);
+  double fit = churchFit(p, w, l);
+  Frame f = {(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, fit, __builtin_sqrt(fit), l > w, 0};
+  // Altar to the east where the ground allows it, otherwise to either end.
+  if (f.alongZ) f.flip = rng(r) < .5;
+  double half = p.len * f.k / 2, dir = f.flip ? -1 : 1;
+  if (f.alongZ) f.z -= dir * half; else f.x -= dir * half;
+  int front = 4 + (f.alongZ ? (f.flip ? 3 : 1) : 0), ridge = f.alongZ, across = !f.alongZ;
+  double n = p.nave / 2, L = p.len, H = p.wall, rise = p.nave * .72, tw = rank == 2 ? 8 : 4.6 + 3 * d->height;
+  double u0 = rank == 2 ? 1.2 : tw * .6, choir = L * .84;
+
+  part(f, u0, choir, -n, n, 0, H, K_STONE, seed, st, 1);
+  part(f, u0 - .3, choir + .3, -n - .5, n + .5, H, rise, K_ROOF, si, rf, ridge);
+  part(f, choir - .5, L, -n * .72, n * .72, 0, H * .86, K_STONE, seed + 1, st, 1);
+  part(f, choir - .5, L + .3, -n * .72 - .4, n * .72 + .4, H * .86, rise * .75, K_ROOF, si, rf, ridge);
+  Rect hull = place(f, 0, L, -n, n); solid(hull.x0, hull.z0, hull.x1, hull.z1);
+  if (p.arm > 0) {                                     // transept: the arms of the cross
+    double a = n + p.arm, c = L * .64, hw = n * .8;
+    part(f, c - hw, c + hw, -a, a, 0, H * .97, K_STONE, seed + 2, st, 1);
+    part(f, c - hw - .5, c + hw + .5, -a - .3, a + .3, H * .97, rise * .85, K_ROOF, si, rf, across);
+    hull = place(f, c - hw, c + hw, -a, a); solid(hull.x0, hull.z0, hull.x1, hull.z1);
+  }
+  if (rank == 2) {
+    double o = n + p.aisle, ah = H * .5, th = H * 2.1 + 9, sh = 27 + 12 * rng(r), c = L * .64;
+    part(f, tw - 1, choir - 1, -o, o, 0, ah, K_STONE, seed + 3, st, 1);
+    hull = place(f, 0, choir, -o, o); solid(hull.x0, hull.z0, hull.x1, hull.z1);
+    part(f, .5, 1.5, -n, n, 0, H + 1, K_STONE, seed + 4, st, front);
+    for (int s = -1; s <= 1; s += 2) {
+      double v = s * (o - tw / 2 + .8);                // twin towers
+      part(f, 0, tw, v - tw / 2, v + tw / 2, 0, th * .62, K_STONE, seed + 5, st, 1);
+      part(f, .35, tw - .35, v - tw / 2 + .35, v + tw / 2 - .35, th * .62, th * .38, K_STONE, seed + 6, st, 3);
+      part(f, .1, tw - .1, v - tw / 2 + .1, v + tw / 2 - .1, th, sh, K_ROOF, si, sp, 2);
+      cross(f, tw / 2, v, th + sh - .6, 3);
+      for (double u = tw + 3; u < choir - 2; u += 6.5) {   // buttresses
+        if (absd(u - c) < n * .8 + 1) continue;
+        double e = s * o; part(f, u - .5, u + .5, mind(e, e + s * 1.3), maxd(e, e + s * 1.3), 0, ah * .9, K_STONE, 0, st, 0);
+      }
+    }
+    part(f, c - 1.1, c + 1.1, -1.1, 1.1, H + rise - 1.5, 4, K_STONE, 0, st, 0);
+    part(f, c - 1.3, c + 1.3, -1.3, 1.3, H + rise + 2.5, 15, K_ROOF, si, sp, 2);
+    cross(f, c, 0, H + rise + 17, 2);
+  } else {
+    double th = H + rise + 4 + 14 * d->height, sh = rank ? 13 + 8 * rng(r) : 6 + 5 * rng(r), bel = 5 + 4 * d->height;
+    part(f, 0, tw, -tw / 2, tw / 2, 0, th - bel, K_STONE, seed + 5, st, front);
+    part(f, .2, tw - .2, -tw / 2 + .2, tw / 2 - .2, th - bel, bel, K_STONE, seed + 6, st, 3);
+    part(f, -.3, tw + .3, -tw / 2 - .3, tw / 2 + .3, th, sh, K_ROOF, si, sp, 2);
+    cross(f, tw / 2, 0, th + sh - .4, 1.8);
+  }
+  // Floodlights by the door and along both sides.
+  const Col warm = {1, .76, .50}; double o = p.wid / 2 + 2.5;
+  double at[4][2] = {{-4, -n}, {-4, n}, {L * .4, -o}, {L * .4, o}};
+  for (int k = 0; k < 4; k++) { Rect g = place(f, at[k][0], at[k][0], at[k][1], at[k][1]); light(g.x0, 2.2, g.z0, rank == 2 ? 30 : 22, warm, .9, 1); }
+}
+
+static void fillBlock(Dist *d, Node n, int idx, int isChurch) {
   if (nBlock >= MAX_BLOCK) return;
   Rng r = {H3(11, d->i, d->j, idx * 2 + d->t), 0};
   Rect q = {n.x0 + n.il, n.z0 + n.it, n.x1 - n.ir, n.z1 - n.ib};
   double w = q.x1 - q.x0, l = q.z1 - q.z0;
   int kind = B_BUILT;
   double roll = rng(&r);
-  if (megaIn(d, n) && mind(w, l) > 34) kind = B_MEGA;
+  int rank = planChurch(d->height).rank;
+  if (isChurch) kind = B_CHURCH;
+  else if (megaIn(d, n) && mind(w, l) > 34) kind = B_MEGA;
   else if (d->t == 1 && maxd(w, l) < 52) kind = B_PLAZA;
   else if (roll < .07) kind = B_PARK;
 
   float *p = blocks + 5 * nBlock++;
   p[0] = q.x0; p[1] = q.z0; p[2] = q.x1; p[3] = q.z1; p[4] = kind;
-  box(q.x0, 0, q.z0, w, .14, l, K_SLAB, rngu(&r), WHITE, kind);
+  box(q.x0, 0, q.z0, w, .14, l, K_SLAB, rngu(&r), WHITE, kind == B_CHURCH && rank < 2 ? B_PARK : kind);   // grass round smaller churches
   for (int s = 0; s < 4; s++) lampRow(d, q, s);
+  int own0 = nCol;
 
   if (kind == B_BUILT) lots(d, &r, shrink(q, WALK), 15, 0);
   else if (kind == B_MEGA) megatower(d, &r, shrink(q, WALK + 1));
+  else if (kind == B_CHURCH) church(d, &r, q, rank);
   else if (kind == B_PLAZA) {                       // a hologram on a plinth
     double x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2, hw = clampd(mind(w, l) * .16, 2, 5), h = 12 + rng(&r) * 16;
     Col c = neonCol(d, &r);
@@ -394,10 +524,14 @@ static void fillBlock(Dist *d, Node n, int idx) {
     box(x - hw, 1.1, z - hw, 2 * hw, h, 2 * hw, K_HOLO, rngu(&r), c, 0);
     solid(x - hw - 1, z - hw - 1, x + hw + 1, z + hw + 1);
     light(x, 7, z, 42, c, 2.2, 1);
-  } else {
+  }
+  if (kind == B_PARK || (kind == B_CHURCH && rank < 2)) {
     int nt = (int)(w * l / 90);
     for (int k = 0; k < nt; k++) {
       double x = q.x0 + 5 + rng(&r) * (w - 10), z = q.z0 + 5 + rng(&r) * (l - 10), s = 1.6 + rng(&r) * 2, h = 3 + rng(&r) * 5;
+      int hit = 0;                                     // keep the churchyard's trees off the church
+      for (int c = own0; kind == B_CHURCH && c < nCol; c++) { float *o = cols + 4 * c; hit |= x > o[0] - 3 && x < o[2] + 3 && z > o[1] - 3 && z < o[3] + 3; }
+      if (hit) continue;
       box(x - .15, 0, z - .15, .3, h, .3, K_DARK, 0, WHITE, 0);
       box(x - s / 2, h * .55, z - s / 2, s, h * .8, s, K_TREE, rngu(&r), WHITE, 0);
       solid(x - .2, z - .2, x + .2, z + .2);
@@ -411,7 +545,9 @@ static void district(int t, int i, int j) {
   Dist d = {.i = i, .j = j, .t = t};
   d.rng = (Rng){H3(10, i, j, t), 0};
   d.cx = (double)i * D + (q.x0 + q.x1) / 2; d.cz = (double)j * D + (q.z0 + q.z1) / 2;
-  d.height = clampd((fbm(20, d.cx / 1100, d.cz / 1100) - .28) / .42, 0, 1);
+  d.height = heightAt(d.cx, d.cz);
+  Site site = churchSite(div3(i), div3(j));
+  d.church = site.t == t && site.i == i && site.j == j;
   d.neon = clampd((fbm(30, d.cx / 700, d.cz / 700) - .22) / .45, .12, 1);
   d.pal = (int)clampd((fbm(40, d.cx / 1300, d.cz / 1300) - .2) / .6 * 4, 0, 3);
   // Sodium in the poorer quarters, cold white downtown.
@@ -425,7 +561,18 @@ static void district(int t, int i, int j) {
   }
   int idx = 0;
   double h = AVE / 2;
-  split(&d, (Node){q.x0, q.z0, q.x1, q.z1, h, h, h, h}, 0, &idx);
+  Node all = {q.x0, q.z0, q.x1, q.z1, h, h, h, h};
+  if (d.church && t) { fillBlock(&d, all, 0, 1); return; }   // the hub becomes an island for the church
+  split(&d, all, 0, &idx);
+  if (!d.church) return;
+  // The block that keeps the church biggest; among equals, the smallest.
+  int pick = 0; double best = -1; Plan p = planChurch(d.height);
+  for (int k = 0; k < d.nLeaf; k++) {
+    Node n = d.leaf[k]; double w = n.x1 - n.x0 - n.il - n.ir, l = n.z1 - n.z0 - n.it - n.ib;
+    double v = churchFit(p, w, l) - w * l * 1e-7 - (megaIn(&d, n) ? 2 : 0);
+    if (k == 0 || v > best) { best = v; pick = k; }
+  }
+  for (int k = 0; k < d.nLeaf; k++) fillBlock(&d, d.leaf[k], idx++, k == pick);
 }
 
 // Chunk (i, j): cell (i, j), the hub at its top-left corner, and the avenue segments on

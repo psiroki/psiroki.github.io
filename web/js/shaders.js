@@ -89,8 +89,14 @@ layout(location=2) in vec4 iA; layout(location=3) in vec4 iB; layout(location=4)
 uniform vec3 uOff;
 out vec3 vP; out vec3 vL; flat out vec3 vN; flat out vec3 vS; flat out vec4 vC; flat out ivec2 vK;
 void main() {
-  vP = iA.xyz + aPos * iB.xyz + uOff; vL = aPos * iB.xyz; vN = aNor; vS = iB.xyz; vC = iC;
-  vK = ivec2(int(iA.w + .5), int(iB.w + .5));
+  vK = ivec2(int(iA.w + .5), int(iB.w + .5)); vS = iB.xyz; vC = iC;
+  vec3 a = aPos; vN = aNor;
+  if (vK.x == 12) {                             // roofs: the box narrows to a ridge along x (0) or z (1), or to a point (2)
+    bvec2 t = bvec2(iC.w > .5, iC.w < .5 || iC.w > 1.5);
+    if (t.x) { a.x = mix(a.x, .5, a.y); if (abs(aNor.x) > .5) vN = normalize(vec3(aNor.x * vS.y, vS.x * .5, 0)); }
+    if (t.y) { a.z = mix(a.z, .5, a.y); if (abs(aNor.z) > .5) vN = normalize(vec3(0, vS.z * .5, aNor.z * vS.y)); }
+  }
+  vP = iA.xyz + a * iB.xyz + uOff; vL = a * iB.xyz;
   gl_Position = uVP * vec4(vP.x, vP.y * uView.y - uCam.y, vP.z, 1);
 }`;
 
@@ -144,6 +150,40 @@ vec3 facade(vec2 uv, float W, float face, vec3 view, uint seed, int style, out f
   float far = smoothstep(.35, 1.1, max(w.x, w.y));
   glass = mix(mask * (1. - on * .7), cover * .7, far);
   return mix(near, avg, far);
+}
+
+// Church walls. what: 0 plain, 1 stained-glass windows, 3 belfry openings, 4 + side: the front with door and rose.
+float arch(vec2 p, float w, float h, float aa) {   // pointed arch, foot at y = 0, half-width w
+  float y = p.y - (h - 1.73 * w), d = y < 0. ? abs(p.x) - w : length(vec2(abs(p.x) + w, y)) - 2. * w;
+  return clamp(.5 - max(d, -p.y) / aa, 0., 1.);
+}
+vec3 stained(vec2 p, float px, uint seed) {
+  vec2 g = p / .42 + vec2(.5 * step(.5, fract(p.y / .84)), 0.), id = floor(g), f = abs(fract(g) - .5);
+  vec4 r = rnd4(sq(uint(int(id.x) + 64), sq(uint(int(id.y) + 64), seed)));
+  vec3 c = r.x < .3 ? vec3(1., .16, .10) : r.x < .6 ? vec3(.12, .30, 1.) : r.x < .85 ? vec3(1., .66, .16) : vec3(.16, .85, .40);
+  float lead = smoothstep(.5, .5 - .08 - px * 1.5, max(f.x, f.y));
+  return mix(c * (.5 + .8 * r.y) * lead, vec3(.55, .30, .20), smoothstep(.25, .9, px / .42)) * 1.5;
+}
+vec3 churchGlow(vec2 uv, vec2 S, int what, bool front, uint seed, out float hole) {
+  float px = max(fwidth(uv.x), fwidth(uv.y)) + 1e-4; hole = 0.; vec3 c = vec3(0);
+  if (what == 0 || S.x < 2.5 || (what >= 4 && !front)) return c;
+  if (what == 3) {
+    float cw = S.x / 2., x = (fract(uv.x / cw) - .5) * cw; hole = arch(vec2(x, uv.y - S.y * .14), cw * .27, S.y * .7, px);
+    return hole * vec3(1., .55, .22) * .30 * (.5 + .5 * step(.4, fract(uv.y * 1.6)));
+  }
+  if (what >= 4) {
+    float dh = min(6.5, S.y * .34), dw = min(dh * .30, S.x * .2), x = uv.x - S.x * .5;
+    float door = arch(vec2(x, uv.y), dw, dh, px), rim = arch(vec2(x, uv.y), dw * 1.45, dh * 1.18, px);
+    float R = min(S.x * .28, S.y * .13); vec2 q = vec2(x, uv.y - S.y * .66); float l = length(q), an = atan(q.y, q.x);
+    float rose = clamp(.5 - (l - R) / px, 0., 1.), rib = min(abs(fract(an * 12. / 6.2832) - .5) * l * .52, abs(l - R * .42)) ;
+    hole = max(rim, rose);
+    c = door * vec3(1., .58, .24) * (.35 + .9 * exp(-uv.y * .5)) * (1. - .7 * smoothstep(.06 + px, .03, abs(x)));
+    return c + rose * stained(q + 40., px, seed) * mix(smoothstep(.03, .07 + px, rib), .7, smoothstep(.05, .3, px)) * 1.3;
+  }
+  float n = max(1., floor(S.x / 4.6)), cw = S.x / n, id = floor(uv.x / cw), x = uv.x - (id + .5) * cw, h = S.y * .56;
+  vec2 p = vec2(x, uv.y - S.y * .24); hole = arch(p, min(cw * .22, h * .3), h, px);
+  float mull = smoothstep(.04, .07 + px, abs(x));
+  return hole * mull * stained(p + 20., px, seed + uint(int(id))) * (.75 + .25 * sin(uv.y * 1.3 + id));
 }
 
 float stroke(float d, float w, float aa) { return 1. - smoothstep(w, w + aa, abs(d)); }
@@ -209,6 +249,24 @@ void main() {
       float w = max(.10, px * .6), line = (1. - smoothstep(w, w * 1.6, d)) + (1. - smoothstep(w, w * 1.6, abs(top - .3)));
       c += vC.rgb * (line * 4.5 * (.10 / w) + .16 * exp(-d * .9) + .16 * exp(-top * .5));
     }
+  } else if (kind == 11 || kind == 12) {        // churches: floodlit stone, tiled roofs
+    bool slope = kind == 12 && n.y > .02, ends = abs(n.x) > abs(n.z);
+    vec3 stone = kind == 11 ? vC.rgb : vec3[4](vec3(.33, .30, .25), vec3(.27, .13, .09), vec3(.35, .28, .18), vec3(.31, .32, .33))[vK.y & 3], alb = slope ? vC.rgb : stone, glow = vec3(0); float hole = 0., px = fwidth(p.y) + 1e-4;
+    vec2 t = vec2(ends ? p.z + uCam.z : p.x + uCam.x, p.y);
+    if (slope) alb *= .75 + .5 * pn(vec2(t.x * 1.5, floor(t.y * 2.2)), 255u, 31u) * exp(-px * 2.);
+    else {
+      float row = floor(t.y / .55); vec2 b = vec2(fract(t.x / 1.2 + .5 * mod(row, 2.)) * 1.2, fract(t.y / .55) * .55);
+      float joint = 1. - smoothstep(.02, .05 + px, min(min(b.x, 1.2 - b.x), min(b.y, .55 - b.y)));
+      alb *= (.8 + .4 * pn(t * .6, 255u, 33u)) * (1. - .45 * joint * exp(-px * 14.));
+      if (abs(n.y) < .5 && kind == 11) {
+        int what = int(vC.w + .5), side = n.x < -.5 ? 0 : n.z < -.5 ? 1 : n.x > .5 ? 2 : 3;
+        glow = churchGlow(uv, vec2(W, vS.y), what, side == what - 4, seed, hole);
+      }
+    }
+    // Floodlights from the ground up, too many to be real lights.
+    float up = (slope ? .10 : .42) * exp(-p.y * .021) * (1. - max(n.y, 0.) * .6);
+    c = (lit(p, n, v, 20., spec) + vec3(1., .80, .60) * up) * alb * (1. - hole * .85) + spec * (slope ? .35 : .08) + glow;
+    if (slope) c += skyBase(reflect(-v, n)) * .5 * pow(1. - max(dot(n, v), 0.), 3.);
   } else if (kind == 10) {
     vec3 q = vL * 2.2; uint s = seed;
     float f = pn(q.xz + q.y * .7, 255u, s) * .6 + pn(q.xy * 2. - q.z, 255u, s + 1u) * .4;
