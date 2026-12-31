@@ -48,7 +48,7 @@ export class Renderer {
       this.attr(0, 4, 28, 0, 0); this.attr(1, 3, 28, 16, 0);
       this.models[name] = { vao, n: data.length / 7 };
     }
-    this.plane = this.boxVao(new Float32Array(12)); this.dynHalo = this.spriteVao(8); this.puffs = this.spriteVao(8);
+    this.plane = this.boxVao(new Float32Array(12)); this.dynHalo = this.spriteVao(8); this.puffs = this.spriteVao(8); this.shadows = this.spriteVao(8);
     this.cells = this.dataTexture(gl.RGBA32UI, 128, 128); this.lights = this.dataTexture(gl.RGBA32F, 1024, 32);
     gl.bindVertexArray(null);
   }
@@ -133,7 +133,7 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------------ frame
-  // s: { cam {x,y,z,yaw,pitch,roll,fov}, time, car, traffic, fog, flash, halos, puffs, vel, drops, fade, glow }
+  // s: { cam {x,y,z,yaw,pitch,roll,fov}, time, car, traffic, fog, flash, halos, puffs, vel, drops, fade }
   render(s) {
     this.resize();
     const gl = this.gl, { cam } = s, w = this.hdr.w, h = this.hdr.h;
@@ -151,7 +151,7 @@ export class Renderer {
     const hx = Math.cos(car.h), hz = Math.sin(car.h);
     F.set([m(cam.x, 512), cam.y, m(cam.z, 512), s.time % 3600, cam.x - this.gx, cam.z - this.gz, 0, 0,
       car.x + hx * 2.2 - cam.x, .62, car.z + hz * 2.2 - cam.z, s.lights ? 1 : 0, hx, -.035, hz, s.flash, ...s.fog, .0021,
-      this.q.view, 1, w, h, car.x - hx * 2.4 - cam.x, .7, car.z - hz * 2.4 - cam.z, s.lights ? .10 + .5 * car.brake : 0, ...s.glow, car.h], 16);
+      this.q.view, 1, w, h, car.x - hx * 2.4 - cam.x, .7, car.z - hz * 2.4 - cam.z, s.lights ? .10 + .5 * car.brake : 0, hx, hz, .88, 0], 16);
     const load = (b, flip, tw, th) => { F[16 + 21] = flip; F[16 + 22] = tw; F[16 + 23] = th; gl.bindBuffer(gl.UNIFORM_BUFFER, b); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, F); };
     load(this.ubo[0], 1, w, h); load(this.ubo[1], -1, this.mirror.w, this.mirror.h);
     [this.cells, this.lights].forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); });
@@ -163,6 +163,12 @@ export class Renderer {
       vis.push({ c, x, z, dist });
     }
     vis.sort((a, b) => a.dist - b.dist);
+    const shade = [];
+    for (const t of s.traffic) {
+      const x = t.x - cam.x, z = t.z - cam.z, van = t.kind === 2;
+      if (x * x + z * z < 250 * 250) shade.push(x, .02, z, van ? 2.7 : 2.25, Math.cos(t.h), Math.sin(t.h), van ? 1.02 : .98, .88);
+    }
+    this.upload(this.shadows, new Float32Array(shade), shade.length / 8);
     this.upload(this.dynHalo, s.halos, s.haloN); this.upload(this.puffs, s.puffs, s.puffN);
 
     // 1. The city upside down, for the wet ground to reflect.
@@ -235,6 +241,7 @@ export class Renderer {
       // Road paint blends over the asphalt.
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -8);
       for (const v of vis) if (v.dist < 260) this.marks(p, v);
+      if (this.shadows.n) { this.use('shadow'); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.shadows.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.shadows.n); gl.enable(gl.CULL_FACE); }
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.BLEND); gl.depthMask(true);
     }
 
