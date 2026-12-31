@@ -7,12 +7,16 @@ An infinite city where it is always night and always raining. Drive through it i
 
 Building needs clang with the wasm32 target and `wasm-ld`. There are no other dependencies.
 
-- `http://localhost:8080` is the game. It picks a random city each time; the help panel shows its number. Add `?seed=7` for a particular city, `?quality=low|medium|high|ultra`, `?x=…&z=…` to start elsewhere, and `?auto=0` to keep the resolution fixed.
+- `http://localhost:8080` is the game. It picks a random city each time; the menu shows its number. Add `?seed=7` for a particular city, `?quality=low|medium|high|ultra`, `?x=…&z=…` to start elsewhere, and `?auto=0` to keep the resolution fixed.
 - `http://localhost:8080/map.html` is the street plan, with a link to drive at the spot you are looking at.
 
 ## Controls
 
-W A S D or arrows drive, Space is the handbrake, C changes camera, R puts you back on the road, T takes you billions of metres away, F flies, L switches the lights, M mutes, H shows help. Drag to look around. Gamepads work too: triggers, left stick, A for the handbrake.
+The game follows whichever device you used last, and shows on-screen controls only for touch. The pause menu works with all of them.
+
+- **Keyboard:** W A S D or arrows drive, Space is the handbrake, C changes camera, R puts you back on the road, T takes you billions of metres away, F flies, L switches the lights, M mutes, Esc, P or H pauses. Drag to look around.
+- **Gamepad:** triggers for gas and brake, left stick steers, right stick looks, A handbrake, X lights, Y camera, Select back on the road, Start pauses.
+- **Touch:** slide the left thumb to steer, pedals on the right. The pause menu can switch steering to tilt, which needs https (or localhost). On an upright phone the page is turned to stay landscape.
 
 ## Where things are
 
@@ -25,7 +29,10 @@ W A S D or arrows drive, Space is the handbrake, C changes camera, R puts you ba
 | `web/js/shaders.js` | All GLSL |
 | `web/js/renderer.js` | Mirror pass, main pass, bloom |
 | `web/js/main.js` | Streaming, camera, HUD, game loop |
+| `web/js/input.js` | Keyboard, gamepad, touch and tilt |
+| `web/js/menu.js` | Start and pause menu |
 | `test/shot.mjs` | Runs the game in headless Chrome for screenshots |
+| `test/controls.mjs` | Tests the controls and menu; the command is at the top |
 
 `puddle()` exists twice, in `src/sim.c` and in the ground shader, so that the car slips exactly where the water is. Change both together.
 

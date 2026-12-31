@@ -1,0 +1,86 @@
+html, body { margin: 0; height: 100%; background: #05060b; color: #dfe8ff; overflow: hidden; overscroll-behavior: none; font: 14px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+
+/* Everything lives in #game. Sizes inside it are relative to it, never to the viewport,
+   because on an upright phone it is turned a quarter clockwise to stay landscape. */
+#game { position: fixed; inset: 0; overflow: hidden; container-type: size; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  --l: env(safe-area-inset-left, 0px); --r: env(safe-area-inset-right, 0px); --t: env(safe-area-inset-top, 0px); --b: env(safe-area-inset-bottom, 0px); }
+@media (orientation: portrait) and (pointer: coarse) {
+  #game { inset: auto; left: 0; top: 0; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg);
+    --l: env(safe-area-inset-top, 0px); --r: env(safe-area-inset-bottom, 0px); --t: env(safe-area-inset-right, 0px); --b: env(safe-area-inset-left, 0px); }
+}
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+/* ---------------------------------------------------------------- while driving */
+.hud { position: absolute; pointer-events: none; text-shadow: 0 0 12px #000; }
+#dash { right: calc(28px + var(--r)); bottom: calc(22px + var(--b)); text-align: right; }
+#speed { font-size: 64px; font-weight: 200; line-height: 1; font-variant-numeric: tabular-nums; }
+#dash small { color: #8fa3cc; }
+#map { left: calc(22px + var(--l)); bottom: calc(22px + var(--b)); width: 170px; height: 170px; border-radius: 50%; background: #070a14aa; border: 1px solid #5cf2ff44; }
+#zone { left: 0; right: 0; top: 13%; text-align: center; font-size: 34px; font-weight: 200; letter-spacing: .22em; opacity: 0; transition: opacity 1.2s; }
+#zone.on { opacity: 1; }
+#note { left: 0; right: 0; top: 30%; text-align: center; font-size: 17px; opacity: 0; transition: opacity .4s; }
+#note.on { opacity: 1; }
+#stats { right: calc(20px + var(--r)); top: calc(16px + var(--t)); opacity: .5; }
+body:not([data-state=play]) .hud { visibility: hidden; }
+
+/* Touch controls exist only while touch is in use and the car is being driven. */
+#touch { position: absolute; inset: 0; display: none; pointer-events: none; }
+body[data-device=touch][data-state=play] #touch { display: block; }
+#touch > * { position: absolute; pointer-events: auto; touch-action: none; }
+#touch button { padding: 0; border-radius: 50%; background: #0c122299; border: 1px solid #5cf2ff66; color: #dfe8ff; font-size: 13px; letter-spacing: .04em; }
+#touch button.on { background: #5cf2ff55; border-color: #5cf2ff; }
+#gas { width: 112px; height: 112px; right: calc(22px + var(--r)); bottom: calc(20px + var(--b)); }
+#brake { width: 88px; height: 88px; right: calc(146px + var(--r)); bottom: calc(18px + var(--b)); }
+#hand { width: 74px; height: 74px; right: calc(140px + var(--r)); bottom: calc(118px + var(--b)); }
+#tools { top: calc(12px + var(--t)); right: calc(16px + var(--r)); display: flex; gap: 12px; }
+#tools button { width: 46px; height: 46px; } #tools svg { width: 22px; height: 22px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#wheel { left: 0; bottom: 0; width: 45%; height: 68%; }
+#wheel::before { content: "Slide to steer"; position: absolute; left: calc(34px + var(--l)); bottom: calc(46px + var(--b)); width: 180px; height: 56px; border-radius: 28px; border: 1px dashed #5cf2ff66; display: grid; place-items: center; color: #dfe8ffaa; box-sizing: border-box; }
+#wheel.on::before { visibility: hidden; }
+#wheel i { display: none; position: absolute; width: 60px; height: 60px; border-radius: 50%; background: #5cf2ff66; border: 1px solid #5cf2ff; box-sizing: border-box; pointer-events: none; }
+#wheel u { display: none; position: absolute; width: 200px; height: 60px; border-radius: 30px; border: 1px solid #5cf2ff55; background: #0c122266; box-sizing: border-box; pointer-events: none; }
+#wheel.on i, #wheel.on u { display: block; }
+/* --x and --y are in #game's coordinates; the pad starts 32% down. */
+#wheel i { left: calc(var(--x) + var(--d, 0px) - 30px); top: calc(var(--y) - 32cqh - 30px); }
+#wheel u { left: calc(var(--x) - 100px); top: calc(var(--y) - 32cqh - 30px); }
+/* Tilting frees the left thumb, so it takes the brakes. */
+body[data-steer=tilt] #wheel { display: none; }
+body[data-steer=tilt] #brake { right: auto; left: calc(22px + var(--l)); bottom: calc(20px + var(--b)); width: 104px; height: 104px; }
+body[data-steer=tilt] #hand { right: auto; left: calc(138px + var(--l)); bottom: calc(24px + var(--b)); }
+/* The pedals take the bottom corners, so the map and speed move up. */
+body[data-device=touch] #map { width: 104px; height: 104px; left: calc(14px + var(--l)); top: calc(12px + var(--t)); bottom: auto; }
+body[data-device=touch] #dash { left: calc(132px + var(--l)); right: auto; top: calc(12px + var(--t)); bottom: auto; text-align: left; }
+body[data-device=touch] #speed { font-size: 44px; }
+body[data-device=touch] #stats { display: none; }
+
+/* ---------------------------------------------------------------- start and pause menu */
+#menu { position: absolute; inset: 0; display: none; overflow: auto; touch-action: pan-x pan-y; background: #05060b66; padding: calc(16px + var(--t)) calc(16px + var(--r)) calc(16px + var(--b)) calc(16px + var(--l)); box-sizing: border-box; }
+body[data-state=start] #menu, body[data-state=paused] #menu { display: grid; }
+body[data-state=paused] #menu { background: #05060baa; }
+#panel { margin: auto; width: min(760px, 100%); box-sizing: border-box; background: #070a14e6; border: 1px solid #5cf2ff33; border-radius: 12px; padding: 24px 30px; display: grid; grid-template-columns: 210px 1fr; gap: 14px 34px; }
+#panel header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 20px; }
+#panel h1 { margin: 0; font-weight: 200; letter-spacing: .3em; font-size: 28px; line-height: 1.3; }
+#panel p { margin: 0; color: #9fb2da; }
+#panel a { color: #5cf2ff; }
+#go, #set { display: flex; flex-direction: column; gap: 9px; }
+#panel button { font: inherit; color: inherit; background: #0f1730; border: 1px solid #5cf2ff44; border-radius: 7px; padding: 8px 12px; min-height: 40px; cursor: pointer; }
+#panel button:hover { border-color: #5cf2ffaa; }
+#go button { width: 100%; text-align: left; }
+#go .main button { background: #5cf2ff; color: #04121a; border-color: #5cf2ff; font-weight: 600; font-size: 16px; }
+#panel :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#set .row { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; }
+#set .choice { display: flex; gap: 6px; } #set .choice button { flex: 1; padding: 8px 6px; }
+#set [aria-pressed=true] { background: #5cf2ff2e; border-color: #5cf2ff; }
+#set input { width: 100%; accent-color: #5cf2ff; min-height: 30px; }
+#set .tiltnote { grid-column: 2; }
+#panel footer { grid-column: 1 / -1; border-top: 1px solid #5cf2ff22; padding-top: 12px; display: grid; gap: 8px; }
+.how { display: none; flex-wrap: wrap; gap: 2px 18px; margin: 0; } .how b { color: #5cf2ff; font-weight: 500; }
+body[data-device=keys] .how.keys, body[data-device=pad] .how.pad, body[data-device=touch] .how.touch { display: flex; }
+/* Only offer what this device can do. */
+body:not([data-cantouch]) .touchonly, body:not([data-steer=tilt]) .tiltonly, body:not([data-canfull]) .fullonly, body[data-state=start] .pausedonly, body[data-state=paused] .startonly { display: none !important; }
+@container (max-height: 460px) {
+  #panel { padding: 14px 20px; gap: 10px 26px; } #panel h1 { font-size: 21px; } #go, #set { gap: 7px; } #panel button { min-height: 38px; padding: 6px 10px; }
+  #zone { font-size: 24px; }
+}
+
+#loading { position: fixed; inset: 0; display: grid; place-items: center; background: #05060b; letter-spacing: .1em; padding: 30px; white-space: pre-wrap; }

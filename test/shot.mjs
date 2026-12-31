@@ -9,7 +9,7 @@ import path from 'node:path';
 const out = process.argv[2], page = process.argv[3] ?? 'index.html?seed=1&auto=0&quality=high', script = process.argv[4];
 if (!out) { console.error('Usage: node test/shot.mjs <output folder> [page] [script file]'); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
-const root = new URL('../web/', import.meta.url).pathname, types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
+const root = new URL('../web/', import.meta.url).pathname, types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg','.wasm': 'application/wasm' };
 const server = http.createServer((q, r) => {
   const f = path.join(root, path.normalize(decodeURIComponent(q.url.split('?')[0])));
   fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' }); r.end(e ? '' : d); });

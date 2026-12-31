@@ -14,7 +14,7 @@ const CHOSEN = 1;
 export default async ({ ev, shot, sleep, S }) => {
   await S('Emulation.setDeviceMetricsOverride', { width: 1200, height: 630, deviceScaleFactor: 1, mobile: false });
   for (let k = 0; k < 80 && !(await ev('!!window.nocturnia')); k++) await sleep(250);
-  await ev(`(()=>{nocturnia.stop();document.querySelectorAll('.hud,#settings,#help').forEach(e=>e.style.display='none');
+  await ev(`(()=>{nocturnia.stop();document.querySelectorAll('.hud,#touch,#menu').forEach(e=>e.style.display='none');
     const t=document.createElement('div');t.innerHTML='<b>NOCTURNIA</b><span>The infinite city. It is night, and it is raining.</span>';
     t.style.cssText='position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;padding-top:62px;color:#fff;background:linear-gradient(#05060bb0,#05060b00 48%)';
     t.children[0].style.cssText='font-weight:200;font-size:104px;line-height:1.1;letter-spacing:.2em;margin-right:-.2em;text-shadow:0 0 26px #ff2f8f,0 0 70px #ff2f8f';
