@@ -384,15 +384,17 @@ EXPORT(car_place) void car_place(double x, double z, double h) {
 }
 
 // Put the car in a lane of the road nearest to (x, z). A fresh start prefers an avenue and
-// faces the longer way; otherwise the car keeps its rough heading.
+// faces the longer way; otherwise the car keeps its rough heading. fresh = 2 is a spot picked
+// on the street plan: the nearest street counts, however small.
 EXPORT(car_reset) void car_reset(double x, double z, int fresh) {
   double best = 1e30, bs = 0; Road *r = 0;
   for (int k = 0; k < nRoads; k++) {
     Road *q = &roads[k];
     double a = q->axis == 0 ? x : z, c = q->axis == 0 ? z : x;
-    if (q->hi - q->lo < 80 || q->w < 11) continue;
-    double p = clampd(a, q->lo + 30, q->hi - 30), d = (p - a) * (p - a) + (q->c - c) * (q->c - c);
-    if (fresh && q->w < 20) d += 1e6;
+    if (q->hi - q->lo < (fresh == 2 ? 50 : 80) || (q->w < 11 && fresh != 2)) continue;
+    double m = fresh == 2 ? 18 : 30;     // stay clear of the junctions at the ends
+    double p = clampd(a, q->lo + m, q->hi - m), d = (p - a) * (p - a) + (q->c - c) * (q->c - c);
+    if (fresh == 1 && q->w < 20) d += 1e6;
     if (d < best) { best = d; r = q; bs = p; }
   }
   if (!r) { car_place(x, z, me.h); return; }

@@ -44,7 +44,7 @@ async function main() {
   const halos = new Float32Array(8 * 1200), puffs = [], puffData = new Float32Array(8 * 500);
   const PAINT = [[.02, .02, .025], [.25, .26, .28], [.30, .02, .02], [.02, .05, .16], [.30, .20, .03], [.12, .13, .14], [.02, .10, .09]];
   const goTo = (px, pz, fresh = true) => {
-    refreshed = null; refresh(px, pz); x.car_reset(px, pz, fresh ? 1 : 0); x.sim_step(0, 0, 0, 0, 0); readCar(); refresh(car.x, car.z);
+    refreshed = null; refresh(px, pz); x.car_reset(px, pz, Number(fresh)); x.sim_step(0, 0, 0, 0, 0); readCar(); refresh(car.x, car.z);
     camYaw = car.h; Object.assign(cam, { x: car.x - Math.cos(car.h) * 7, z: car.z - Math.sin(car.h) * 7, y: 2.4 }); fade = 0; puffs.length = 0; zone = '';
   };
   function readCar() {
@@ -269,7 +269,7 @@ async function main() {
   }
 
   setQuality(QUALITY[params.get('quality')] ? params.get('quality') : QUALITY[store('quality')] ? store('quality') : 'medium');
-  goTo(Number(params.get('x') ?? 0), Number(params.get('z') ?? 0));
+  goTo(Number(params.get('x') ?? 0), Number(params.get('z') ?? 0), params.has('x') ? 2 : 1);   // 2: a spot picked on the street plan
   // For tests and tinkering: advance and draw without the clock.
   window.nocturnia = { R, input, wallsBeside, get state() { return state; }, car, cam, x, goTo, step, draw, hud, setMode: m => { mode = m; }, setFly: f => { fly = f; }, stop: () => { running = false; }, set flash(v) { flash = v; }, hold: v => { auto = v; } };
   let last = performance.now(), running = true; $('loading').remove(); menu.open(input.device !== 'touch');

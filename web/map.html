@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Nocturnia street plan</title>
 <meta name="description" content="Pan and zoom across the endless street plan of Nocturnia, then drop in and drive.">
 <link rel="canonical" href="https://psiroki.github.io/vibes/nocturnia/map.html">
@@ -25,29 +25,38 @@
 <link rel="icon" href="icon.png" type="image/png" sizes="180x180">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
-  html, body { margin: 0; height: 100%; background: #0a0d18; color: #dfe8ff; overflow: hidden; font: 14px/1.5 system-ui, sans-serif; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
-  #bar { position: fixed; left: 14px; top: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #0a0d18d9; padding: 8px 12px; border-radius: 8px; }
-  button, input { font: inherit; color: inherit; background: #131a30; border: 1px solid #5cf2ff55; border-radius: 6px; padding: 4px 10px; } input { width: 80px; } a { color: #5cf2ff; }
+  html, body { margin: 0; height: 100%; background: #0a0d18; color: #dfe8ff; overflow: hidden; overscroll-behavior: none; font: 14px/1.5 system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #bar { position: fixed; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(12px + env(safe-area-inset-top, 0px)); max-width: calc(100vw - 48px); display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; background: #0a0d18d9; padding: 8px 12px; border-radius: 8px; touch-action: manipulation; }
+  button, input { font: inherit; color: inherit; background: #131a30; border: 1px solid #5cf2ff55; border-radius: 6px; padding: 4px 10px; box-sizing: border-box; } button { cursor: pointer; }
+  #seed { width: 92px; } #bar label { display: flex; align-items: center; gap: 6px; } #info { color: #9fb2da; font-variant-numeric: tabular-nums; }
+  #menu { position: fixed; left: 0; top: 0; background: #0f1730; border: 1px solid #5cf2ff; border-radius: 8px; padding: 4px; box-shadow: 0 6px 24px #000a; }
+  #menu a { display: block; color: #dfe8ff; text-decoration: none; padding: 7px 16px; border-radius: 5px; white-space: nowrap; }
+  #menu a:hover, #menu a:focus-visible { background: #5cf2ff; color: #04121a; outline: none; }
+  .held #menu, .held #bar { pointer-events: none; }       /* the second finger of a pinch may land on them */
+  @media (pointer: coarse) { button, #seed, #bar label { min-height: 42px; } #seed { font-size: 16px; } #menu a { padding: 12px 20px; font-size: 16px; } #info { display: none; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="bar">
-  <label>Seed <input id="seed" type="number" min="1" value="1"></label>
+  <label>Seed <input id="seed" type="number" min="1" inputmode="numeric"></label>
+  <button id="random">Random city</button>
   <button id="far">Jump far away</button>
-  <label><input id="roads" type="checkbox" style="width:auto"> Road centre lines</label>
-  <a id="drive" href="index.html">Drive here</a>
+  <label><input id="roads" type="checkbox"> Road centre lines</label>
   <span id="info"></span>
 </div>
+<div id="menu" hidden><a id="drive" href="index.html">Drive here</a></div>
 <script type="module">
 import { loadCity, drawCross } from './js/wasm.js';
-const { x, city } = await loadCity(), $ = id => document.getElementById(id), c = $('c'), g = c.getContext('2d'), D = 240;
-let cx = 0, cz = 0, scale = .6, cache = new Map(), queued = false, mouse = [0, 0];
+const { x, city } = await loadCity(), $ = id => document.getElementById(id), c = $('c'), g = c.getContext('2d'), D = 240, params = new URLSearchParams(location.search);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), num = k => Number(params.get(k)) || 0;
+let cx = num('x'), cz = num('z'), scale = clamp(num('zoom') || .6, .12, 12), seed = 1, cache = new Map(), queued = false, mouse = [0, 0];
+let pick = null;                                // { x, z: the spot clicked, car: { x, z, h } where that puts the car }
 const COL = ['#26305a', '#1d4a3a', '#b02c92', '#d48a26', '#7d6a48'];
 const chunk = (i, j) => { const k = i + ',' + j; let v = cache.get(k); if (!v) { if (cache.size > 6000) cache.clear(); const q = city.chunk(i, j); v = { blocks: q.blocks, cols: q.cols, roads: q.roads }; cache.set(k, v); } return v; };
 function draw() {
-  queued = false; const w = c.width = innerWidth * devicePixelRatio, h = c.height = innerHeight * devicePixelRatio, k = scale * devicePixelRatio;
+  queued = false; const W = c.clientWidth, H = c.clientHeight, w = c.width = Math.round(W * devicePixelRatio), h = c.height = Math.round(H * devicePixelRatio), k = scale * devicePixelRatio;
   const marks = [];
   // Draw relative to the centre: canvas transforms lose precision far from the origin.
   const T = (ox, oz) => g.setTransform(k, 0, 0, k, w / 2 + (ox - cx) * k, h / 2 + (oz - cz) * k);
@@ -59,17 +68,72 @@ function draw() {
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
   for (const [a, b] of marks) { const s = Math.max(16, 26 * scale) * devicePixelRatio, px = w / 2 + (a - cx) * k, pz = h / 2 + (b - cz) * k; g.fillStyle = '#070a14'; drawCross(g, px, pz, s * 1.3); g.fillStyle = '#ffd9a0'; drawCross(g, px, pz, s); }
-  const bar = 10 ** Math.floor(Math.log10(300 / scale)); g.fillStyle = '#dfe8ff'; g.fillRect(20, h - 24, bar * k, 3); g.font = `${13 * devicePixelRatio}px system-ui`; g.fillText(bar + ' m', 20, h - 32);
-  const mx = cx + (mouse[0] - innerWidth / 2) / scale, mz = cz + (mouse[1] - innerHeight / 2) / scale; $('info').textContent = `${Math.round(mx).toLocaleString()}, ${Math.round(mz).toLocaleString()} m`;
-  $('drive').href = `index.html?seed=${$('seed').value}&x=${Math.round(cx)}&z=${Math.round(cz)}`;
+  g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);      // CSS pixels from here on
+  const bar = 10 ** Math.floor(Math.log10(300 / scale)); g.fillStyle = '#dfe8ff'; g.fillRect(20, H - 24, bar * scale, 3); g.font = '13px system-ui'; g.fillText(bar + ' m', 20, H - 32);
+  $('info').textContent = `${Math.round(cx + (mouse[0] - W / 2) / scale).toLocaleString()}, ${Math.round(cz + (mouse[1] - H / 2) / scale).toLocaleString()} m`;
+  drawPick(W, H);
+}
+// The car as it will start, joined to the clicked spot, with the menu beside it.
+function drawPick(W, H) {
+  const M = $('menu'); M.hidden = !pick; if (!pick) return;
+  const at = p => [W / 2 + (p.x - cx) * scale, H / 2 + (p.z - cz) * scale], [px, py] = at(pick), [ax, ay] = at(pick.car), s = Math.max(1, scale / 6);
+  g.strokeStyle = g.fillStyle = '#5cf2ff'; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(px, py); g.lineTo(ax, ay); g.stroke(); g.setLineDash([]);
+  g.beginPath(); g.arc(px, py, 3, 0, 7); g.fill();
+  g.save(); g.translate(ax, ay); g.rotate(pick.car.h); g.scale(s, s); g.beginPath(); g.moveTo(14, 0); g.lineTo(-9, 9); g.lineTo(-5, 0); g.lineTo(-9, -9); g.closePath();
+  g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = '#070a14'; g.stroke(); g.fill(); g.restore();
+  const gap = 20 * s, mw = M.offsetWidth, mh = M.offsetHeight, left = ax + gap + mw < W - 8 ? ax + gap : ax - gap - mw;
+  M.style.transform = `translate(${Math.round(clamp(left, 8, W - mw - 8))}px, ${Math.round(clamp(ay - mh / 2, 8, H - mh - 8))}px)`;
+  M.hidden = ax < -20 || ay < -20 || ax > W + 20 || ay > H + 20;
 }
 const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
-c.onpointerdown = e => c.setPointerCapture(e.pointerId);
-c.onpointermove = e => { mouse = [e.clientX, e.clientY]; if (e.buttons) { cx -= e.movementX / scale; cz -= e.movementY / scale; } redraw(); };
-c.onwheel = e => { e.preventDefault(); const px = (e.clientX - innerWidth / 2), pz = (e.clientY - innerHeight / 2), o = scale; scale = Math.min(12, Math.max(.12, scale * Math.exp(-e.deltaY * .0015))); cx += px / o - px / scale; cz += pz / o - pz / scale; redraw(); };
-$('seed').onchange = () => { x.set_seed(Math.max(1, Number($('seed').value) >>> 0)); cache.clear(); redraw(); };
-$('far').onclick = () => { cx = (Math.random() * 2 - 1) * 5e9; cz = (Math.random() * 2 - 1) * 5e9; redraw(); };
-$('roads').onchange = redraw; addEventListener('resize', redraw); x.set_seed(1); draw();
+
+// ---------------------------------------------------------------- picking a spot
+// Runs the game's own placement, so the car really starts where it is drawn.
+function choose(px, pz) {
+  const ci = Math.floor(px / D), cj = Math.floor(pz / D); x.sim_clear(); x.grid_begin(Math.floor(px / 8) * 8 - 512, Math.floor(pz / 8) * 8 - 512);
+  for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) x.sim_add_chunk(i, j, 0);
+  x.car_reset(px, pz, 2); x.sim_step(0, 0, 0, 0, 0);
+  const [ax, az, h] = new Float64Array(x.memory.buffer, x.car_ptr(), 3); pick = { x: px, z: pz, car: { x: ax, z: az, h } };
+  $('drive').href = `index.html?seed=${seed}&x=${px}&z=${pz}`; redraw();
+}
+function tap(e) {
+  const W = c.clientWidth, H = c.clientHeight;
+  // Tapping the car again puts the menu away.
+  if (pick && Math.hypot(W / 2 + (pick.car.x - cx) * scale - e.clientX, H / 2 + (pick.car.z - cz) * scale - e.clientY) < 20) { pick = null; redraw(); return; }
+  choose(Math.round(cx + (e.clientX - W / 2) / scale), Math.round(cz + (e.clientY - H / 2) / scale));
+}
+addEventListener('keydown', e => { if (e.key === 'Escape') { pick = null; redraw(); } });
+// Coming back from the drive should show the same city and place again.
+$('drive').onclick = () => history.replaceState(null, '', `?seed=${seed}&x=${Math.round(cx)}&z=${Math.round(cz)}&zoom=${scale.toFixed(3)}`);
+
+// ---------------------------------------------------------------- pan, zoom and tap, with a mouse or fingers
+const down = new Map(); let moved = false, start = null;
+const zoomAt = (sx, sy, to) => { const px = sx - c.clientWidth / 2, pz = sy - c.clientHeight / 2, o = scale; scale = clamp(to, .12, 12); cx += px / o - px / scale; cz += pz / o - pz / scale; redraw(); };
+const grip = () => { const p = [...down.values()], n = p.length; return { mx: p.reduce((s, q) => s + q[0], 0) / n, my: p.reduce((s, q) => s + q[1], 0) / n, r: n > 1 ? Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) : 0 }; };
+c.onpointerdown = e => {
+  if (e.button) return; document.activeElement?.blur(); c.setPointerCapture(e.pointerId);
+  if (down.size) moved = true; else { moved = false; start = [e.clientX, e.clientY]; }     // a second finger means pinching
+  down.set(e.pointerId, [e.clientX, e.clientY]); document.body.classList.add('held');
+};
+const lift = e => { const was = down.delete(e.pointerId); if (!down.size) document.body.classList.remove('held'); return was; };
+c.onpointermove = e => {
+  mouse = [e.clientX, e.clientY]; if (!down.has(e.pointerId)) { redraw(); return; }
+  // Hands shake: it only counts as a drag after a few pixels.
+  if (!moved && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < (e.pointerType === 'mouse' ? 4 : 10)) return;
+  moved = true; const a = grip(); down.set(e.pointerId, [e.clientX, e.clientY]); const b = grip();
+  cx -= (b.mx - a.mx) / scale; cz -= (b.my - a.my) / scale; if (a.r && b.r) zoomAt(b.mx, b.my, scale * b.r / a.r); redraw();
+};
+c.onpointerup = e => { if (lift(e) && !down.size && !moved) tap(e); };
+c.onpointercancel = lift;
+c.onwheel = e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, scale * Math.exp(-e.deltaY * .0015)); };
+
+// ---------------------------------------------------------------- the bar
+const setSeed = s => { seed = Math.max(1, Number(s) >>> 0); $('seed').value = seed; x.set_seed(seed); cache.clear(); pick = null; redraw(); };
+const random = () => setSeed(1 + Math.floor(Math.random() * 999999));
+$('seed').onchange = () => setSeed($('seed').value); $('random').onclick = random;
+$('far').onclick = () => { cx = (Math.random() * 2 - 1) * 5e9; cz = (Math.random() * 2 - 1) * 5e9; pick = null; redraw(); };
+$('roads').onchange = redraw; addEventListener('resize', redraw);
+if (params.get('seed')) setSeed(params.get('seed')); else random();
 </script>
 </body>
 </html>

@@ -8,7 +8,7 @@ An infinite city where it is always night and always raining. Drive through it i
 Building needs clang with the wasm32 target and `wasm-ld`. There are no other dependencies.
 
 - `http://localhost:8080` is the game. It picks a random city each time; the menu shows its number. Add `?seed=7` for a particular city, `?quality=low|medium|high|ultra`, `?x=…&z=…` to start elsewhere, and `?auto=0` to keep the resolution fixed.
-- `http://localhost:8080/map.html` is the street plan, with a link to drive at the spot you are looking at.
+- `http://localhost:8080/map.html` is the street plan of a random city, or of the one in `?seed=7`. Drag to pan, scroll or pinch to zoom, and click or tap a spot to drive there.
 
 ## Controls
 
@@ -33,6 +33,7 @@ The game follows whichever device you used last, and shows on-screen controls on
 | `web/js/menu.js` | Start and pause menu |
 | `test/shot.mjs` | Runs the game in headless Chrome for screenshots |
 | `test/controls.mjs` | Tests the controls and menu; the command is at the top |
+| `test/map.mjs` | Tests the street plan page; the command is at the top |
 
 `puddle()` exists twice, in `src/sim.c` and in the ground shader, so that the car slips exactly where the water is. Change both together.
 
