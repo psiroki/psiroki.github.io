@@ -9,7 +9,7 @@ const GROUND = new Set([5, 7, 8]), SMALL = new Set([1, 3, 4]), HOLO = 9, TREE = 
 // drawn as a half box that turns to the camera. From above, a pitched roof shows more.
 const HALF = [0, 18], FULL = [18, 36];
 // dpr caps the canvas pixels per page pixel; scale is the 3D resolution relative to the canvas.
-// lights, taps and ripples are compiled into the shaders, see programs() in shaders.js.
+// lights, taps and ripples are compiled into the shaders, see shaders.glsl.
 const FINE = { dpr: 1.5, lights: 8, taps: 4, ripples: true };
 export const QUALITY = {
   low:    { dpr: 1, lights: 3, taps: 1, ripples: false, scale: .6, msaa: 0, mirror: .35, view: 380, rain: 3500, splash: 300, traffic: 30 },
