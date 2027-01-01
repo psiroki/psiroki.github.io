@@ -1,0 +1,157 @@
+# Presses buttons and checks what they do: build/target/nocturnia --script test/play.txt
+# Each line: seconds, then +key/-key, +button/-button or +axis/-axis and a name as SDL knows it,
+# or expect name=value (also < and >), or shot file.ppm. States: 0 start, 1 driving, 2 paused.
+
+# The start menu. A starts driving, and must not pull the handbrake with the same press.
+1.0 expect state=0
+1.2 expect speed<1
+1.3 +button a
+1.4 +axis righttrigger
+1.5 expect state=1
+3.0 expect speed>30
+3.0 -button a
+
+# Steering with the D-pad, eased.
+3.1 +button dpright
+3.3 expect steer>0.01
+3.3 -button dpright
+4.5 expect steer<0.05
+4.5 -axis righttrigger
+
+# Lights, camera, handbrake.
+4.6 +button x
+4.7 -button x
+4.8 expect lights=0
+4.8 +button x
+4.9 -button x
+5.0 expect lights=1
+5.0 +button y
+5.1 -button y
+5.2 expect mode=1
+5.2 +axis lefttrigger
+9.0 expect speed<1
+9.0 -axis lefttrigger
+
+# Start pauses, and nothing moves. Start again resumes.
+9.1 +axis righttrigger
+10.5 expect speed>10
+10.5 -axis righttrigger
+10.6 +button start
+10.7 -button start
+10.8 expect state=2
+12.0 expect speed>10
+12.1 +button start
+12.2 -button start
+12.3 expect state=1
+
+# The shoulder buttons double the triggers, and B is a third gas button.
+12.3 +button rightshoulder
+12.4 expect gas=1
+12.4 -button rightshoulder
+12.5 expect gas=0
+12.5 +button leftshoulder
+12.6 expect brake=1
+12.6 -button leftshoulder
+12.7 +button b
+12.8 expect gas=1
+12.8 -button b
+
+# The handbrake works right after resuming with Start.
+12.9 +button a
+13.0 expect hand=1
+13.0 -button a
+
+# In the menu, two rows up from Resume is the rumble.
+13.1 +button start
+13.2 -button start
+13.3 +button dpup
+13.4 -button dpup
+13.5 +button dpup
+13.6 -button dpup
+13.7 expect rumble=1
+13.7 +button a
+13.8 -button a
+13.9 expect rumble=0
+
+# Two further up, the graphics page. Quality, then resolution: one step left of automatic is 100%.
+14.0 +button dpup
+14.1 -button dpup
+14.2 +button dpup
+14.3 -button dpup
+14.4 +button a
+14.5 -button a
+14.6 +button dpdown
+14.7 -button dpdown
+14.8 +button dpleft
+14.9 -button dpleft
+15.0 expect width=640
+15.0 +button dpright
+15.1 -button dpright
+15.2 +button dpright
+15.3 -button dpright
+15.4 expect width=128
+
+# Sharp pixels: once left of smooth is 5x, seen at once behind the menu.
+15.5 +button dpdown
+15.6 -button dpdown
+15.7 +button dpleft
+15.8 -button dpleft
+15.9 expect width=128
+16.0 +button dpleft
+16.1 -button dpleft
+16.2 expect width=160
+
+# Antialiasing: one step left of automatic is 4x, one right is off. Then the frame rate.
+16.3 +button dpdown
+16.4 -button dpdown
+16.5 +button dpleft
+16.6 -button dpleft
+16.7 expect samples=4
+16.7 +button dpright
+16.8 -button dpright
+16.9 +button dpright
+17.0 -button dpright
+17.1 expect samples=0
+17.1 +button dpdown
+17.2 -button dpdown
+17.3 expect fps=60
+17.3 +button dpright
+17.4 -button dpright
+17.5 expect fps=30
+
+# Start drives from the graphics page and comes back to it. B goes up a page, then resumes, and
+# isn't taken for the gas until it is pressed again.
+17.6 +button start
+17.7 -button start
+17.8 expect state=1
+17.8 expect width=160
+17.9 +button start
+18.0 -button start
+18.1 +button b
+18.2 -button b
+18.3 expect state=2
+18.4 +button b
+18.6 expect state=1
+18.6 expect gas=0
+18.7 -button b
+
+# The keyboard: T travels far away, Esc pauses, Enter on Resume drives.
+19.3 expect x<100000
+19.3 +key T
+19.4 -key T
+19.5 expect x>100000
+19.6 +key Escape
+19.7 -key Escape
+19.8 expect state=2
+19.9 +key Return
+20.0 -key Return
+20.1 expect state=1
+
+# Select acts on release and doesn't quit. With X it quits, and leaves the lights alone.
+20.2 +button back
+20.3 -button back
+20.4 expect quit=0
+20.5 +button back
+20.6 +button x
+20.7 expect quit=1
+20.7 expect lights=1

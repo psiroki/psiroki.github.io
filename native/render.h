@@ -5,7 +5,7 @@
 #pragma once
 #include "game.h"
 
-/** What a quality level consists of. The web version has the same levels in renderer.js. */
+/** What a quality level consists of. The web version has the same levels in renderer.js, except for Q_HANDHELD. */
 typedef struct {
   const char *name;
   /** Written into the shaders, see web/shaders.glsl: lights per pixel, reflection samples to each side, rings on puddles. */
@@ -20,7 +20,7 @@ typedef struct {
   int plain, raw;                   /**< PLAIN and RAW in web/shaders.glsl */
 } Quality;
 /** The levels in QUALITY. */
-enum { Q_LOW, Q_MEDIUM, Q_HIGH, Q_ULTRA, QUALITIES };
+enum { Q_HANDHELD, Q_LOW, Q_MEDIUM, Q_HIGH, Q_ULTRA, QUALITIES };
 extern const Quality QUALITY[QUALITIES];
 
 /** Creates everything that doesn't depend on the quality. Needs a current GL context. */
@@ -29,6 +29,16 @@ void render_init(void);
 void render_quality(const Quality *q);
 /** Sets the 3D resolution relative to the screen. render_quality() resets it to the level's own. */
 void render_scale(float scale);
+/**
+ * Chooses between a smooth picture and sharp, square pixels.
+ * @param size 0 to stretch the picture smoothly to the window. From 1 up, every 3D pixel covers
+ *   exactly size x size screen pixels, which replaces render_scale() and may leave a thin black border.
+ */
+void render_pixels(int size);
+/** Overrides the quality level's antialiasing: samples per pixel, 0 for none, -1 for the level's own. */
+void render_antialias(int samples);
+/** How many samples per pixel are in use, which the driver may limit. 0 for no antialiasing. */
+int render_samples(void);
 /**
  * Draws a frame to the window, without showing it yet.
  * @param lights 1 if the player's headlights are on

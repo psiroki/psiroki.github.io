@@ -7,11 +7,19 @@ An infinite city where it is always night and always raining. Drive through it i
     cmake --build build --target serve   # builds the WASM module, then serves http://localhost:8080
     cmake --build build --target test    # generator and driving tests (needs Node)
 
-The web version needs clang with the wasm32 target and `wasm-ld`. The native one is built with gcc and needs SDL2 and the OpenGL ES 3 headers. If either set is missing, CMake builds the other.
+The web version needs clang with the wasm32 target and `wasm-ld`. The native one is built with gcc and needs SDL2, SDL2_ttf and the OpenGL ES 3 headers. If either set is missing, CMake builds the other.
 
-There is a native version for Linux handhelds in the making, such as the RG35XX family. So far `build/target/nocturnia` is a speed test that writes its results to `speedtest.txt` in the current directory. See `platforms/README.md` for building the handheld package.
+## The native version
 
-The rest of this page is about the web version.
+`build/target/nocturnia` is for Linux handhelds such as the RG35XX family, and also runs on the desktop. It has no sound yet. See `platforms/README.md` for building the handheld package.
+
+- **Without sticks:** D-pad steers, R1, R2 or B is the gas, L1 or L2 the brake, A handbrake, X lights, Y camera, Select back on the road, Start pauses. Guide, or Select + X, quits. With sticks and on the keyboard it works like the web version.
+- **Graphics page in the menu:** quality, resolution from 20%, antialiasing, frame rate, and sharp pixels from 1x to 5x. Those enlarge the picture by a whole number without blurring it, which can leave a thin black border. Start switches between driving and this page, for comparing settings.
+- `--window 640x480` runs it in a window, `--seed 7` picks a city.
+- `--bench 1` is a speed test, which writes `speedtest.txt` to the current directory.
+- `--script test/play.txt` tests the controls and menu by pressing buttons itself.
+
+## The web version
 
 - `http://localhost:8080` is the game. It picks a random city each time; the menu shows its number. Add `?seed=7` for a particular city, `?quality=low|medium|high|ultra`, `?x=…&z=…` to start elsewhere, and `?auto=0` to keep the resolution fixed.
 - `http://localhost:8080/map.html` is the street plan of a random city, or of the one in `?seed=7`. Drag to pan, scroll or pinch to zoom, and click or tap a spot to drive there.
@@ -47,6 +55,10 @@ The game follows whichever device you used last, and shows on-screen controls on
 | `native/render.c` | The native renderer, a port of `renderer.js` |
 | `native/world.c` | Hands the streets that `game.c` asks for to the renderer |
 | `native/main.c` | The native program: window, command line |
+| `native/play.c` | The native game loop, and the log of slow frames |
+| `native/input.c`, `menu.c`, `hud.c`, `settings.c` | Controls, menu, display and saved settings, native |
+| `native/ui.c` | Draws text and flat shapes |
+| `assets/` | The font, Rajdhani, with its licence (SIL OFL) |
 | `native/tests.c` | The speed test and the search for invalid pixels |
 | `platforms/` | Building and packing for handhelds |
 | `test/native.mjs` | Tests that the native city, car and rules match the web |

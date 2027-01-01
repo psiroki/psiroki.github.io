@@ -4,8 +4,8 @@ PLATFORMS_DIR ?= $(shell realpath "`dirname "$(BUILD_DIR)"`")
 ASSETS_DIR := $(PROJECT_ROOT)/assets
 PACKER_DIR := $(shell pwd)
 
-ASSETS :=
-# $(ASSETS_DIR)/whatever.bin
+# The font itself is inside the program.
+ASSETS := $(ASSETS_DIR)/Rajdhani-OFL.txt
 ZIP_PACKAGE := $(PLATFORMS_DIR)/nocturnia_rg35xx_muos.zip
 EXECUTABLE := $(BUILD_DIR)/target/nocturnia
 

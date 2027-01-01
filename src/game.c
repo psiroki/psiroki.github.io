@@ -280,9 +280,20 @@ EXPORT(game_step) void game_step(double dt) {
   G.zone = (h >> 28) * 16 + ((h >> 20) & 15);
 }
 
+EXPORT(game_zone_name) const char *game_zone_name(void) {
+  static const char FIRST[16][9] = {"Velvet", "Cinder", "Static", "Lantern", "Mercury", "Hollow", "Saffron", "Cobalt", "Widow", "Paper", "Obsidian", "Tidal", "Orchid", "Iron", "Vesper", "Glass"};
+  static const char SECOND[16][9] = {"Quarter", "Heights", "Row", "Basin", "Terminal", "Gardens", "Ward", "Exchange", "Docks", "Parade", "Hollows", "Mile", "Junction", "Arcades", "Reach", "Steps"};
+  static char name[20]; int n = 0, zone = (int)G.zone & 255;
+  for (const char *p = FIRST[zone >> 4]; *p; p++) name[n++] = *p;
+  name[n++] = ' ';
+  for (const char *p = SECOND[zone & 15]; *p; p++) name[n++] = *p;
+  name[n] = 0; return name;
+}
+
 // ---------------------------------------------------------------- automatic resolution
-static double times[90], ceiling = 1, total;
+static double times[90], ceiling = 1, total, least = .35;
 static int n_times, good;
+void adapt_least(double resolution) { least = resolution; }
 EXPORT(adapt_reset) void adapt_reset(void) { n_times = good = 0; total = 0; ceiling = 1; }
 EXPORT(adapt) double adapt(double ms, double goal, double scale, double full, int may_lower) {
   if (G.time < 3 || ms > 1000) return scale;
@@ -291,7 +302,7 @@ EXPORT(adapt) double adapt(double ms, double goal, double scale, double full, in
   times[k] = ms; total += ms;
   if (n_times < 90 && (n_times < 9 || total < 2000)) return scale;
   // late: how much longer than the goal a frame takes. Measured times vary, so 5% is on time.
-  double late = times[n_times >> 1] / goal, lowest = .35 / full;
+  double late = times[n_times >> 1] / goal, lowest = least / full;
   n_times = 0; total = 0; good = late < 1.056 ? good + 1 : 0;
   if (late > 1.2 && scale > lowest) {
     int far_too_slow = late > 2.28; double next = maxd(lowest, scale * (far_too_slow ? .7 : .9));

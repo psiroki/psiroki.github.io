@@ -51,13 +51,24 @@ target_link_libraries(core PUBLIC m)
 
 find_package(SDL2 QUIET)
 find_path(GLES3_INCLUDE GLES3/gl3.h)
-if(SDL2_FOUND AND GLES3_INCLUDE)
+find_path(SDL2_TTF_INCLUDE SDL_ttf.h PATH_SUFFIXES SDL2)
+find_library(SDL2_TTF_LIBRARY SDL2_ttf)
+if(SDL2_FOUND AND GLES3_INCLUDE AND SDL2_TTF_INCLUDE AND SDL2_TTF_LIBRARY)
   set(SHADERS_C ${CMAKE_BINARY_DIR}/shaders_glsl.c)
   add_custom_command(OUTPUT ${SHADERS_C}
     COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/web/shaders.glsl -DOUT=${SHADERS_C} -DNAME=shaders_glsl -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
     DEPENDS web/shaders.glsl cmake/embed.cmake COMMENT "Embedding shaders.glsl" VERBATIM)
-  add_executable(nocturnia native/main.c native/tests.c native/world.c native/render.c native/models.c native/shaders.c native/gl.c ${SHADERS_C})
-  target_include_directories(nocturnia PRIVATE native ${SDL2_INCLUDE_DIRS} ${GLES3_INCLUDE})
+  set(FONT_C ${CMAKE_BINARY_DIR}/font_ttf.c)
+  add_custom_command(OUTPUT ${FONT_C}
+    COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/assets/Rajdhani-SemiBold.ttf -DOUT=${FONT_C} -DNAME=font_ttf -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
+    DEPENDS assets/Rajdhani-SemiBold.ttf cmake/embed.cmake COMMENT "Embedding the font" VERBATIM)
+  add_executable(nocturnia native/main.c native/play.c native/menu.c native/hud.c native/ui.c native/input.c native/settings.c
+    native/tests.c native/world.c native/render.c native/models.c native/shaders.c native/gl.c ${SHADERS_C} ${FONT_C})
+  target_include_directories(nocturnia PRIVATE native ${SDL2_INCLUDE_DIRS} ${SDL2_TTF_INCLUDE} ${GLES3_INCLUDE})
+  target_link_libraries(nocturnia ${SDL2_TTF_LIBRARY})
+  if(RG35XX)
+    target_compile_definitions(nocturnia PRIVATE HANDHELD)     # other default settings
+  endif()
   # Older SDL packages only set variables, and some leave a space at the end that CMake rejects.
   if(TARGET SDL2::SDL2)
     target_link_libraries(nocturnia core SDL2::SDL2)
@@ -67,9 +78,9 @@ if(SDL2_FOUND AND GLES3_INCLUDE)
   endif()
   set_target_properties(nocturnia PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/target)
 elseif(RG35XX)
-  message(FATAL_ERROR "SDL2 or the OpenGL ES 3 headers are missing from the toolchain")
+  message(FATAL_ERROR "SDL2, SDL2_ttf or the OpenGL ES 3 headers are missing from the toolchain")
 else()
-  message(STATUS "SDL2 or GLES3/gl3.h not found: building only the web version")
+  message(STATUS "SDL2, SDL2_ttf or GLES3/gl3.h not found: building only the web version")
 endif()
 
 # ---------------------------------------------------------------- tests

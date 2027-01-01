@@ -9,6 +9,7 @@ export class Game {
     this.x = x; x.game_shuffle(Math.random() * 2 ** 32);
     const numbers = this.read(); if (numbers !== x.game_size()) throw new Error('game.js and game.h differ: reload the page to get matching files.');
   }
+  zoneName() { const a = new Uint8Array(this.x.memory.buffer, this.x.game_zone_name(), 20); return new TextDecoder().decode(a.slice(0, a.indexOf(0))); }
   doubles(ptr, n) { return new Float64Array(this.x.memory.buffer, ptr, n); }
   read() {
     const a = this.doubles(this.x.game_state(), this.x.game_size()); let k = 0;

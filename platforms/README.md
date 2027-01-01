@@ -32,6 +32,6 @@ The container is based on an old Debian so that the program runs on old systems.
 
 ## On the device
 
-The archive holds `ROMS/PORTS/Nocturnia.sh`, which starts the game, and `ports/nocturnia/`, the game itself. Both folders go in the root of the SD card. Anything the program prints ends up in `ports/nocturnia/log.txt`.
+The archive holds `ROMS/PORTS/Nocturnia.sh`, which starts the game, and `ports/nocturnia/`, the game itself. Both folders go in the root of the SD card. Anything the program prints ends up in `ports/nocturnia/log.txt`: slow frames as they happen, the speed and graphics settings each time you pause, and when you quit, a summary of the frame times and what they were spent on. The player's choices are in `settings.txt` next to it; delete it to get the defaults back.
 
-The device's own SDL2 has to offer OpenGL ES 3.0.
+The device's own SDL2 and SDL2_ttf are used. SDL2 has to offer OpenGL ES 3.0.

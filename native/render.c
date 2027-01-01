@@ -30,6 +30,8 @@ enum { G_SOLID, G_SMALL, G_GROUND, G_HOLO, G_ROOF, G_TREE, GROUPS };
 #define AT(bytes) ((const void *)(intptr_t)(bytes))
 
 const Quality QUALITY[QUALITIES] = {
+  // Tuned for the RG35XX family: the "plain and savings" rows of the speed test, see PLAN.md.
+  {.name = "handheld", .lights = 2, .taps = 1, .ripples = 0, .scale = .6f, .msaa = 0, .mirror = .35f, .view = 260, .rain = 1000, .splash = 0, .traffic = 30, .small = 1, .plain = 7},
   {.name = "low", .lights = 3, .taps = 1, .ripples = 0, .scale = .6f, .msaa = 0, .mirror = .35f, .view = 380, .rain = 3500, .splash = 300, .traffic = 30},
   {.name = "medium", .lights = 8, .taps = 4, .ripples = 1, .scale = .8f, .msaa = 2, .mirror = .5f, .view = 620, .rain = 7000, .splash = 700, .traffic = 50},
   {.name = "high", .lights = 8, .taps = 4, .ripples = 1, .scale = 1, .msaa = 4, .mirror = .5f, .view = 760, .rain = 12000, .splash = 1200, .traffic = 70},
@@ -57,6 +59,8 @@ typedef struct { const Chunk *c; float x, z, dist; } Seen;
 static Quality q;
 /** 3D resolution relative to the screen. */
 static float scale;
+/** See render_pixels() and render_antialias(). samples is what is really in use. */
+static int pixels, antialias = -1, samples;
 /** dirty: the render targets have to be made again. */
 static int dirty, screen_w, screen_h;
 /** Every program compiled so far. Variants share the ones whose source is the same. */
@@ -68,7 +72,8 @@ static Program prog[PROGRAMS];
 static GLuint cube, quad, empty, cells, light_data, ubo[2];
 static struct { GLuint vao; int n; } models[MODELS];
 static Vao plane, dyn_halo, puffs, shadows;
-static Target mirror, hdr, ms, bloom[6];
+/** sharp: the finished picture before it is enlarged, only used with render_pixels(). */
+static Target mirror, hdr, ms, bloom[6], sharp;
 /** The corner of the light grid. */
 static double gx, gz;
 #define MAX_CHUNKS 256
@@ -188,6 +193,9 @@ void render_quality(const Quality *to) {
   q = *to; scale = q.scale; dirty = 1; compile();
 }
 void render_scale(float s) { if (s != scale) { scale = s; dirty = 1; } }
+void render_pixels(int size) { if (size != pixels) { pixels = size; dirty = 1; } }
+void render_antialias(int n) { if (n != antialias) { antialias = n; dirty = 1; } }
+int render_samples(void) { return samples; }
 
 // ------------------------------------------------------------------ render targets
 /** How many mipmap levels a texture of this size can have. */
@@ -196,17 +204,17 @@ static int levels_of(int w, int h) { int n = 1; for (int v = w > h ? w : h; v > 
  * Makes something to draw into.
  * @param depth 1 to add a depth buffer
  * @param levels mipmap levels of the texture
- * @param samples 0 for a texture, more for an antialiased renderbuffer
+ * @param per_pixel samples: 0 for a texture, more for an antialiased renderbuffer
  */
-static Target target(int w, int h, int depth, int levels, int samples) {
-  Target t = {.w = w, .h = h}; GLenum format = q.small ? GL_R11F_G11F_B10F : GL_RGBA16F;
+static Target target(GLenum format, int w, int h, int depth, int levels, int per_pixel) {
+  Target t = {.w = w, .h = h};
   gl.GenFramebuffers(1, &t.fb); gl.BindFramebuffer(GL_FRAMEBUFFER, t.fb);
-  for (int k = samples ? 0 : 1; k < (depth ? 2 : 1); k++) {
+  for (int k = per_pixel ? 0 : 1; k < (depth ? 2 : 1); k++) {
     gl.GenRenderbuffers(1, &t.rb[k]); gl.BindRenderbuffer(GL_RENDERBUFFER, t.rb[k]);
-    gl.RenderbufferStorageMultisample(GL_RENDERBUFFER, samples, k ? GL_DEPTH_COMPONENT24 : format, w, h);
+    gl.RenderbufferStorageMultisample(GL_RENDERBUFFER, per_pixel, k ? GL_DEPTH_COMPONENT24 : format, w, h);
     gl.FramebufferRenderbuffer(GL_FRAMEBUFFER, k ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, t.rb[k]);
   }
-  if (!samples) {
+  if (!per_pixel) {
     gl.GenTextures(1, &t.tex); gl.BindTexture(GL_TEXTURE_2D, t.tex); gl.TexStorage2D(GL_TEXTURE_2D, levels, format, w, h);
     gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -223,13 +231,16 @@ static void resize(int w, int h) {
   if (w != screen_w || h != screen_h) { screen_w = w; screen_h = h; dirty = 1; }
   if (!dirty) return;
   dirty = 0; gl.ActiveTexture(GL_TEXTURE0);
-  free_target(&mirror); free_target(&hdr); free_target(&ms); for (int k = 0; k < 6; k++) free_target(&bloom[k]);
-  w = at_least(64, w * scale); h = at_least(64, h * scale);
-  GLint most = 0; gl.GetInternalformativ(GL_RENDERBUFFER, q.small ? GL_R11F_G11F_B10F : GL_RGBA16F, GL_SAMPLES, 1, &most);
-  int samples = q.msaa < most ? q.msaa : most, mw = at_least(32, w * q.mirror), mh = at_least(32, h * q.mirror);
-  mirror = target(mw, mh, 1, levels_of(mw, mh), 0);
-  hdr = target(w, h, !samples, 1, 0); if (samples) ms = target(w, h, 1, 1, samples);
-  for (int k = 0; k < 6; k++) { w = w >> 1 < 2 ? 2 : w >> 1; h = h >> 1 < 2 ? 2 : h >> 1; bloom[k] = target(w, h, 0, 1, 0); }
+  free_target(&mirror); free_target(&hdr); free_target(&ms); free_target(&sharp); for (int k = 0; k < 6; k++) free_target(&bloom[k]);
+  if (pixels) { w = w / pixels < 1 ? 1 : w / pixels; h = h / pixels < 1 ? 1 : h / pixels; sharp = target(GL_RGBA8, w, h, 0, 1, 0); }
+  else { w = at_least(64, w * scale); h = at_least(64, h * scale); }
+  GLenum format = q.small ? GL_R11F_G11F_B10F : GL_RGBA16F; int want = antialias < 0 ? q.msaa : antialias;
+  GLint most = 0; gl.GetInternalformativ(GL_RENDERBUFFER, format, GL_SAMPLES, 1, &most);
+  samples = want < most ? want : most;
+  int mw = at_least(32, w * q.mirror), mh = at_least(32, h * q.mirror);
+  mirror = target(format, mw, mh, 1, levels_of(mw, mh), 0);
+  hdr = target(format, w, h, !samples, 1, 0); if (samples) ms = target(format, w, h, 1, 1, samples);
+  for (int k = 0; k < 6; k++) { w = w >> 1 < 2 ? 2 : w >> 1; h = h >> 1 < 2 ? 2 : h >> 1; bloom[k] = target(format, w, h, 0, 1, 0); }
 }
 void render_size(int *w, int *h) { *w = hdr.w; *h = hdr.h; }
 int render_bad_pixels(void) {
@@ -452,7 +463,14 @@ void render_frame(const Game *s, int lights, int width, int height) {
     for (int k = 5; k > 0; k--) pass(p, &bloom[k], &bloom[k - 1], 1.f / bloom[k].w, 1.f / bloom[k].h, .62f);
     gl.Disable(GL_BLEND);
   }
-  p = use(P_final); gl.BindFramebuffer(GL_FRAMEBUFFER, 0); gl.Viewport(0, 0, width, height); gl.Clear(GL_COLOR_BUFFER_BIT);
+  p = use(P_final); gl.BindFramebuffer(GL_FRAMEBUFFER, sharp.fb); gl.Viewport(0, 0, sharp.fb ? w : width, sharp.fb ? h : height); gl.Clear(GL_COLOR_BUFFER_BIT);
   bind(3, hdr.tex); bind(4, q.no_bloom ? hdr.tex : bloom[0].tex);
   gl.Uniform4f(p->uP, 1.25f, 0, 0, 0); gl.Uniform4f(p->uQ, fmod(s->time, 3600), s->drops, (float)w / h, s->fade); gl.DrawArrays(GL_TRIANGLES, 0, 3);
+  if (sharp.fb) {
+    // Enlarge by a whole number, so that all pixels are equally big, and centre what that leaves.
+    int x = (width - w * pixels) / 2, y = (height - h * pixels) / 2;
+    gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0); gl.Viewport(0, 0, width, height); gl.Clear(GL_COLOR_BUFFER_BIT);
+    gl.BlitFramebuffer(0, 0, w, h, x, y, x + w * pixels, y + h * pixels, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+  }
 }

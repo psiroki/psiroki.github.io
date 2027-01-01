@@ -71,6 +71,8 @@ enum { CAM_NEAR, CAM_FAR, CAM_BONNET, CAMERAS };
 
 /** The current state. The pointer never changes. */
 Game *game_state(void);
+/** The name of the district in game_state()->zone, such as "Velvet Quarter". */
+const char *game_zone_name(void);
 /** How many doubles Game has, so that the web version can check its list of members. */
 int game_size(void);
 /** Write the player's wishes here before game_step(). */
@@ -117,6 +119,8 @@ double *stream_origin(void);
 
 /** Forgets earlier measurements, after a change of quality. */
 void adapt_reset(void);
+/** Sets the lowest resolution adapt() may choose, relative to the screen's. 0.35 unless changed. */
+void adapt_least(double resolution);
 /**
  * Automatic resolution. Call it once per frame. It judges the median of 90 frames or 2 seconds,
  * so a single hitch never lowers the resolution.

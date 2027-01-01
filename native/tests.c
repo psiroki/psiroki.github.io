@@ -9,12 +9,15 @@
 #include "app.h"
 #include "game.h"
 #include "gl.h"
+#include "input.h"
 #include "tests.h"
 #include "world.h"
 
 /** One test: a name for the report, the 3D resolution relative to the screen, and the settings. */
 typedef struct { const char *name; float scale; Quality q; } Test;
 
+/** Handles events. Esc or Start ends the test. */
+static void watch(void) { events(); for (int a; (a = input_next()); ) if (a == ACT_PAUSE) quit = 1; }
 /** For qsort. */
 static int by_size(const void *a, const void *b) { double d = *(const double *)a - *(const double *)b; return (d > 0) - (d < 0); }
 
@@ -33,7 +36,7 @@ static void run(const Test *t, double length) {
   static double gaps[2000];
   Car from = start(&t->q, t->scale); int ng = 0, nc = 0; double cost = 0, cpu = 0, t0 = now(), last = t0;
   for (;;) {
-    events(); double at = now(), s = at - t0, dt = at - last; last = at; if (s > 3.3 * length || quit) break;
+    watch(); double at = now(), s = at - t0, dt = at - last; last = at; if (s > 3.3 * length || quit) break;
     int timed = s > 2.4 * length; double begin = now();
     fly_along(&from, s * 18, 0, -.03); world_step(dt > .1 ? .1 : dt); render_frame(game_state(), 1, width, height);
     // The last part waits for each frame to be really finished, and doesn't show it, as that would
@@ -87,7 +90,7 @@ static int check(const char *name, const Quality *q, float scale, int count) {
   unsigned char *px = malloc((size_t)width * height * 4);
   Car from = start(q, scale);
   for (int k = 0; k < count && !quit; k++) {
-    events(); fly_along(&from, k * .25, sin(k * .02) * .8, .2 * sin(k * .013)); world_step(.05); render_frame(game_state(), 1, width, height);
+    watch(); fly_along(&from, k * .25, sin(k * .02) * .8, .2 * sin(k * .013)); world_step(.05); render_frame(game_state(), 1, width, height);
     double mean[3] = {0}, most = 0; int n = 0;
     gl.ReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, px);
     for (long i = 0; i < (long)width * height; i += 37, n++) for (int c = 0; c < 3; c++) mean[c] += px[i * 4 + c];
