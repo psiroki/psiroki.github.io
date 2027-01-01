@@ -51,9 +51,21 @@ The last three were stuck at 50%, then the lowest the automatic resolution would
 - **These numbers are written into the shader source** for each quality, so nothing is checked while running. The light grid lists the strongest lights first, so Low keeps the ones that matter.
 - **Only trees and road paint use `discard`,** in shaders of their own. It can stop tablet chips from skipping pixels hidden behind walls.
 - **The automatic resolution goes down to 35%,** in bigger steps when a device is far too slow.
+- **The game starts on Medium and switches to Low by itself** if Medium would have to go below 50%, unless the player picked a quality.
 - **Boxes draw only the three faces that can face the camera.** It nearly halves the vertices but made little difference on these devices.
 
-On the Nokia, the shader changes alone took the old Low at 50% from 122 to 69 ms. The new Low takes 35 ms at 50% and 28 ms at 35%, which ran at 31–45 and 58 fps. Real driving gives 42 fps at 35%, up from 15–20 at 50%. The other two haven't been measured again.
+The result, measured again with the benchmark:
+
+| | Nokia T21 | Tab M9 | iPad |
+|---|---|---|---|
+| Old Low at 50% | 122 ms, 10 fps | 72 ms, 20 fps | 31 ms, 36 fps |
+| Same settings, new shaders | 69 ms, 15 fps | 37 ms, 30 fps | 27 ms, 32 fps |
+| New Low at 50% | 35 ms, 31–45 fps | 28 ms, 58 fps | 15 ms, 59 fps |
+| New Low at 35% | 28 ms, 58 fps | 22 ms, 58 fps | 13 ms, 59 fps |
+| Medium at 50%, before | 133 ms, 9 fps | 90 ms, 15 fps | 35 ms, 28 fps |
+| Medium at 50%, now | 79 ms, 15 fps | 46 ms, 29 fps | 34 ms, 32 fps |
+
+Real driving on the Nokia gives 42 fps at 35%, up from 15–20 at 50%.
 
 ## Decisions
 - **Flat ground:** yes. It makes the reflections and physics above possible. Hills or flyovers would mean changing both.

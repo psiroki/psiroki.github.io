@@ -15,7 +15,7 @@ async function main() {
   const seed = (Number(params.get('seed')) >>> 0) || (params.has('bench') ? 1 : 1 + Math.floor(Math.random() * 999999)); x.set_seed(seed);
   $('seed').textContent = seed; $('seed').href = `?seed=${seed}`;
   let auto = params.get('auto') !== '0';
-  const setQuality = q => { R.setQuality(q); R.scale = 1; x.traffic_want(QUALITY[q].traffic); menu.show('quality', q); store('quality', q); refreshed = null; };
+  const setQuality = q => { R.setQuality(q); R.scale = 1; x.traffic_want(QUALITY[q].traffic); menu.show('quality', q); store('quality', q); refreshed = null; times = []; good = 0; ceiling = 1; };
   let refreshed = null;
 
   // ---------------------------------------------------------------- streaming
@@ -110,7 +110,7 @@ async function main() {
   const setLock = v => { input.tilt.lock = clamp(Number(v) || 25, 10, 45); menu.show('lock', input.tilt.lock); store('lock', input.tilt.lock); $('lockhelp').textContent = `Full lock at ${input.tilt.lock}°. Lower is twitchier.`; };
   const setSound = on => { sound.setMuted(!on); menu.show('sound', on ? 'on' : 'off'); store('sound', on ? 'on' : 'off'); };
   const setLights = on => { lights = on; menu.show('lights', on ? 'on' : 'off'); R.dirty = true; };
-  menu.onSet = (name, v) => ({ steering: () => chooseSteering(v), lock: () => setLock(v), quality: () => { setQuality(v); if (state === 'paused') refresh(car.x, car.z); }, sound: () => setSound(v === 'on'), lights: () => setLights(v === 'on') })[name]();
+  menu.onSet = (name, v) => ({ steering: () => chooseSteering(v), lock: () => setLock(v), quality: () => { picked = true; store('picked', 1); setQuality(v); if (state === 'paused') refresh(car.x, car.z); }, sound: () => setSound(v === 'on'), lights: () => setLights(v === 'on') })[name]();
 
   // ---------------------------------------------------------------- controls
   const far = () => { const r = () => (Math.random() * 2 - 1) * 5e9; goTo(r(), r()); };
@@ -232,13 +232,19 @@ async function main() {
 
   // ---------------------------------------------------------------- resolution follows the frame rate
   // Judged on the median of 90 frames, so a single hitch never lowers the resolution.
-  let times = [], good = 0, ceiling = 1;
+  // picked: the player chose the quality. If not, a device that would need Medium at less than
+  // 50% gets Low instead, which is both sharper and faster there.
+  let times = [], good = 0, ceiling = 1, picked = params.has('quality') || !!store('picked');
   function adapt(ms) {
     if (!auto || time < 3 || ms > 200 || document.hidden) return;
     if (times.push(ms) < 90) return;
     const mid = times.sort((a, b) => a - b)[45], floor = .35 / R.q.scale; times = [];
     good = mid < 17.6 ? good + 1 : 0;
-    if (mid > 20 && R.scale > floor) { ceiling = R.scale; R.scale = Math.max(floor, R.scale * (mid > 38 ? .7 : .9)); R.dirty = true; }   // far too slow: bigger steps
+    if (mid > 20 && R.scale > floor) {
+      const next = Math.max(floor, R.scale * (mid > 38 ? .7 : .9));       // far too slow: bigger steps
+      if (!picked && R.quality === 'medium' && next * R.q.scale < .5) return setQuality('low');
+      ceiling = R.scale; R.scale = next; R.dirty = true;
+    }
     else if (good > 6 && R.scale < ceiling * .95) { R.scale = Math.min(ceiling * .95, R.scale * 1.06); R.dirty = true; good = 0; }
   }
 
@@ -271,7 +277,7 @@ async function main() {
   setQuality(QUALITY[params.get('quality')] ? params.get('quality') : QUALITY[store('quality')] ? store('quality') : 'medium');
   goTo(Number(params.get('x') ?? 0), Number(params.get('z') ?? 0), params.has('x') ? 2 : 1);   // 2: a spot picked on the street plan
   // For tests and tinkering: advance and draw without the clock.
-  window.nocturnia = { R, input, wallsBeside, get state() { return state; }, car, cam, x, goTo, step, draw, hud, setMode: m => { mode = m; }, setFly: f => { fly = f; }, stop: () => { running = false; }, set flash(v) { flash = v; }, hold: v => { auto = v; } };
+  window.nocturnia = { R, input, wallsBeside, get state() { return state; }, car, cam, x, goTo, step, draw, hud, adapt, setMode: m => { mode = m; }, setFly: f => { fly = f; }, stop: () => { running = false; }, set flash(v) { flash = v; }, hold: v => { auto = v; } };
   let last = performance.now(), running = true; $('loading').remove();
   if (params.has('bench')) {
     state = body.state = 'bench'; input.onNav = input.onAction = () => {};

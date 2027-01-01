@@ -1,5 +1,5 @@
-// Checks that skipping hidden box faces doesn't change the picture, then a short run of the
-// benchmark. Usage:
+// Checks that skipping hidden box faces doesn't change the picture, that slow devices switch to
+// Low, then a short run of the benchmark. Usage:
 //   node test/shot.mjs <output folder> 'index.html?seed=1&auto=0&quality=low' test/bench.mjs
 export default async ({ ev, shot, sleep, S }) => {
   let failed = 0;
@@ -19,6 +19,20 @@ export default async ({ ev, shot, sleep, S }) => {
     R.tune.full=false;n.setFly(null);return out})()`);
   const worst = Math.max(...r.map(v => v[0])), noise = Math.max(...r.map(v => v[1]));
   check('half boxes draw the same picture', worst < .1, `${r.length} views, at most ${worst.toFixed(3)}% of pixels differ (${noise.toFixed(3)}% between identical frames)`);
+
+  // A slow device goes from Medium to Low by itself, unless the player picked Medium.
+  const start = async (stored, query = '') => {
+    await ev(`localStorage.clear();for(const [k,v] of Object.entries(${JSON.stringify(stored)}))localStorage.setItem('nocturnia.'+k,v);window.nocturnia=undefined`);
+    await S('Page.navigate', { url: `${await ev('location.origin')}/index.html?seed=1${query}` }); await sleep(300); await until('!!window.nocturnia');
+  };
+  const drive = (ms, n) => ev(`(()=>{const n=nocturnia,R=n.R;n.stop();for(let k=0;k<40;k++)n.step(.1);for(let k=0;k<${n}*90;k++)n.adapt(${ms});n.draw(0);return R.quality+' '+Math.round(R.q.scale*R.scale*100)})()`);
+  await start({}); let d = await drive(16.7, 8); check('a fast device stays on Medium', d.startsWith('medium'), d);
+  await start({}); d = await drive(66, 2); check('a slow device gets Low', d.startsWith('low'), d);
+  check('and starts with it next time', await ev(`localStorage.getItem('nocturnia.quality')`) === 'low');
+  await start({ quality: 'medium' }); d = await drive(25, 6); check('so does one where Medium was only the default', d.startsWith('low'), d);
+  await start({ quality: 'medium', picked: 1 }); d = await drive(66, 4); check('a picked Medium stays, at 35%', d === 'medium 35', d);
+  await start({}, '&quality=medium'); d = await drive(66, 4); check('so does one from the address', d === 'medium 35', d);
+  await start({}); await ev(`document.querySelector('[data-set=quality][data-v=medium], [data-set=quality] [data-v=medium]').click()`); d = await drive(66, 4); check('picking it in the menu counts', d === 'medium 35', d);
 
   const origin = await ev('location.origin'), kept = await ev(`localStorage.getItem('nocturnia.quality')`);
   await S('Page.navigate', { url: `${origin}/index.html?bench=0.3` }); await sleep(500);
