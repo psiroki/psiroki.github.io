@@ -162,7 +162,8 @@ All coordinates are relative to the chunk's own grid square (`i * 240, j * 240`)
 2. Never read a neighbouring district's contents. Its edges are fine, because they are cheap to compute.
 3. Compute anything shared from the shared thing's own indices.
 4. Keep districts tiling and every block inset on all four sides. That is what keeps the roads connected.
+5. Draw at most one random number per statement. C doesn't say in which order a call's arguments are worked out, and clang (web) and gcc (native) do differ, so `box(rng(r), rng(r))` would build two different cities.
 
 Adding a random draw in the middle of a stream shifts every draw after it, so existing seeds will look different there.
 
-Run `make test` after every change. It checks, for three seeds, near the start and 4.8 billion metres out, that districts tile without gaps or overlaps, blocks never overlap, buildings stay inside their blocks, all roads connect, every parish has exactly one church, and the same chunk always comes out the same.
+Run `cmake --build build --target test` after every change. It checks, for three seeds, near the start and 4.8 billion metres out, that districts tile without gaps or overlaps, blocks never overlap, buildings stay inside their blocks, all roads connect, every parish has exactly one church, and the same chunk always comes out the same.

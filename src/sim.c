@@ -2,10 +2,17 @@
 // bodies move in x, z and heading; roll, pitch and heave are springs for show.
 // Forward is (cos h, sin h) in (x, z); right is (-sin h, cos h); +h turns right.
 #include "base.h"
+#ifdef __wasm__
 #define IMPORT(n) __attribute__((import_module("env"), import_name(#n)))
 IMPORT(sin) double sin_(double);
 IMPORT(cos) double cos_(double);
 IMPORT(atan2) double atan2_(double, double);
+#else
+#include <math.h>
+static inline double sin_(double v) { return sin(v); }
+static inline double cos_(double v) { return cos(v); }
+static inline double atan2_(double y, double x) { return atan2(y, x); }
+#endif
 static inline double sqrt_(double v) { return __builtin_sqrt(v); }
 #define PI 3.14159265358979
 

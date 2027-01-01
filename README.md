@@ -2,10 +2,16 @@
 
 An infinite city where it is always night and always raining. Drive through it in the browser.
 
-    make serve      # builds the WASM module, then serves http://localhost:8080
-    make test       # generator and driving tests (needs Node)
+    cmake -B build
+    cmake --build build                  # the WASM module and the native program
+    cmake --build build --target serve   # builds the WASM module, then serves http://localhost:8080
+    cmake --build build --target test    # generator and driving tests (needs Node)
 
-Building needs clang with the wasm32 target and `wasm-ld`. There are no other dependencies.
+The web version needs clang with the wasm32 target and `wasm-ld`. The native one is built with gcc and needs SDL2 and the OpenGL ES 3 headers. If either set is missing, CMake builds the other.
+
+There is a native version for Linux handhelds in the making, such as the RG35XX family. So far `build/target/nocturnia` is a speed test that writes its results to `speedtest.txt` in the current directory. See `platforms/README.md` for building the handheld package.
+
+The rest of this page is about the web version.
 
 - `http://localhost:8080` is the game. It picks a random city each time; the menu shows its number. Add `?seed=7` for a particular city, `?quality=low|medium|high|ultra`, `?x=…&z=…` to start elsewhere, and `?auto=0` to keep the resolution fixed.
 - `http://localhost:8080/map.html` is the street plan of a random city, or of the one in `?seed=7`. Drag to pan, scroll or pinch to zoom, and click or tap a spot to drive there.
@@ -28,17 +34,23 @@ The game follows whichever device you used last, and shows on-screen controls on
 | `src/city.c` | Districts, streets, blocks, buildings, signs, lamps |
 | `src/sim.c` | Car physics, collisions, traffic |
 | `src/grid.c` | Which lights reach which patch of street |
-| `web/js/shaders.js` | All GLSL |
+| `web/shaders.glsl` | All GLSL, for both versions |
+| `web/js/shaders.js` | Puts the shaders together for a quality level |
 | `web/js/renderer.js` | Mirror pass, main pass, bloom |
 | `web/js/main.js` | Streaming, camera, HUD, game loop |
 | `web/js/input.js` | Keyboard, gamepad, touch and tilt |
 | `web/js/menu.js` | Start and pause menu |
 | `web/js/bench.js` | The benchmark |
+| `native/render.c` | The native renderer, a port of `renderer.js` |
+| `native/world.c` | Streaming and the camera, native |
+| `native/main.c` | The native program, for now the speed test |
+| `platforms/` | Building and packing for handhelds |
+| `test/native.mjs` | Tests that the native city and car match the web |
 | `test/shot.mjs` | Runs the game in headless Chrome for screenshots |
 | `test/controls.mjs` | Tests the controls and menu; the command is at the top |
 | `test/map.mjs` | Tests the street plan page; the command is at the top |
 | `test/bench.mjs` | Tests the benchmark and the box drawing; the command is at the top |
 
-`puddle()` exists twice, in `src/sim.c` and in the ground shader, so that the car slips exactly where the water is. Change both together.
+`puddle()` exists twice, in `src/sim.c` and in the ground shader, so that the car slips exactly where the water is. Change both together. The same goes for `render.c` and `renderer.js`, and for `models.c` and `models.js`.
 
 See `PLAN.md` for the design and `MAP_GENERATION.md` for how the city is generated.

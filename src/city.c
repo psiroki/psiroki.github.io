@@ -256,7 +256,8 @@ static void roof(Rng *r, Rect q, double y, int tall) {
   int n = 1 + rngu(r) % 4;
   for (int k = 0; k < n; k++) {
     double sx = 2 + rng(r) * mind(6, w * .3), sz = 2 + rng(r) * mind(6, l * .3), sy = 1.2 + rng(r) * 3;
-    box(q.x0 + rng(r) * (w - sx), y, q.z0 + rng(r) * (l - sz), sx, sy, sz, K_DARK, rngu(r), WHITE, 0);
+    double x = q.x0 + rng(r) * (w - sx), z = q.z0 + rng(r) * (l - sz);
+    box(x, y, z, sx, sy, sz, K_DARK, rngu(r), WHITE, 0);
   }
   if (tall || rng(r) < .2) {
     double x = q.x0 + w * (.3 + .4 * rng(r)), z = q.z0 + l * (.3 + .4 * rng(r)), sy = 6 + rng(r) * (tall ? 26 : 8);
@@ -273,7 +274,8 @@ static void building(Dist *d, Rng *r, Rect q, int mask) {
   h = mind(h, m * 9);
   Col c = neonCol(d, r);
   uint32_t seed = rngu(r);
-  double style = rngu(r) % 4 + (rng(r) < d->neon * .6 ? 4 : 0);        // +4: neon-trimmed
+  double style = rngu(r) % 4;
+  if (rng(r) < d->neon * .6) style += 4;                               // neon-trimmed
   if (h < 34 || m < 15 || rng(r) < .25) {
     box(q.x0, 0, q.z0, w, h, l, K_BUILD, seed, c, style);
     roof(r, q, h, h > 90);
@@ -367,10 +369,11 @@ static void megatower(Dist *d, Rng *r, Rect q) {
   // Giant screens on two faces of the second tier.
   Rect u = shrink(q, mind(q.x1 - q.x0, q.z1 - q.z0) * .14);
   double w = (u.x1 - u.x0) * .6, l = (u.z1 - u.z0) * .6;
-  box((u.x0 + u.x1 - w) / 2, 30, u.z1 + .1, w, w * .9, .5, K_SIGN, rngu(r), neonCol(d, r), 2);
-  box((u.x0 + u.x1 - w) / 2, 30, u.z0 - .6, w, w * .9, .5, K_SIGN, rngu(r), neonCol(d, r), 2);
-  box(u.x1 + .1, 30, (u.z0 + u.z1 - l) / 2, .5, l * .9, l, K_SIGN, rngu(r), neonCol(d, r), 3);
-  box(u.x0 - .6, 30, (u.z0 + u.z1 - l) / 2, .5, l * .9, l, K_SIGN, rngu(r), neonCol(d, r), 3);
+  uint32_t ad;
+  ad = rngu(r); c = neonCol(d, r); box((u.x0 + u.x1 - w) / 2, 30, u.z1 + .1, w, w * .9, .5, K_SIGN, ad, c, 2);
+  ad = rngu(r); c = neonCol(d, r); box((u.x0 + u.x1 - w) / 2, 30, u.z0 - .6, w, w * .9, .5, K_SIGN, ad, c, 2);
+  ad = rngu(r); c = neonCol(d, r); box(u.x1 + .1, 30, (u.z0 + u.z1 - l) / 2, .5, l * .9, l, K_SIGN, ad, c, 3);
+  ad = rngu(r); c = neonCol(d, r); box(u.x0 - .6, 30, (u.z0 + u.z1 - l) / 2, .5, l * .9, l, K_SIGN, ad, c, 3);
   double x = (t.x0 + t.x1) / 2, z = (t.z0 + t.z1) / 2;
   box(x - .6, y, z - .6, 1.2, 45, 1.2, K_DARK, 0, WHITE, 0);
   box(x - .8, y + 45, z - .8, 1.6, 1.6, 1.6, K_BEACON, rngu(r), (Col){1, .05, .03}, 1);

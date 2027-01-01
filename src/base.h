@@ -1,7 +1,12 @@
-// Shared basics: integer types, the hash, noise. Freestanding, no libc.
+// Shared basics: integer types, the hash, noise. Freestanding, no libc: the same files are
+// built into the web version's wasm and into the native game.
 #pragma once
 #include <stdint.h>
+#ifdef __wasm__
 #define EXPORT(n) __attribute__((export_name(#n)))
+#else
+#define EXPORT(n)        // declared for native code in core.h
+#endif
 #define D 240            // district size in metres
 
 static inline double fl(double v) { return __builtin_floor(v); }

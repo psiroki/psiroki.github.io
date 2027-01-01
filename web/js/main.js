@@ -1,4 +1,5 @@
 import { loadCity, drawCross } from './wasm.js';
+import { loadShaders } from './shaders.js';
 import { Renderer, QUALITY } from './renderer.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -9,7 +10,7 @@ const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem('nocturnia.' + k); localStorage.setItem('nocturnia.' + k, v); } catch { return null; } };
 
 async function main() {
-  const { x, city } = await loadCity(), R = new Renderer($('view')), sound = new Sound(), menu = new Menu($('menu'));
+  const [{ x, city }] = await Promise.all([loadCity(), loadShaders()]), R = new Renderer($('view')), sound = new Sound(), menu = new Menu($('menu'));
   const input = new Input({ view: $('view'), touch: $('touch'), wheel: $('wheel') }), body = document.body.dataset;
   // A different city every time, unless the address names one.
   const seed = (Number(params.get('seed')) >>> 0) || (params.has('bench') ? 1 : 1 + Math.floor(Math.random() * 999999)); x.set_seed(seed);

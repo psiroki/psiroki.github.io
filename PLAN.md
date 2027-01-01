@@ -67,6 +67,26 @@ The result, measured again with the benchmark:
 
 Real driving on the Nokia gives 42 fps at 35%, up from 15–20 at 50%.
 
+### Handhelds
+The native version's speed test, on muOS. "Plain" shading (`PLAIN` in `shaders.glsl`) has no lens drops, colour fringes or grain in the final pass, no texture on the road and no rooms behind the windows. "Savings" are 2 lights, 32-bit colour, a 260 m view and less rain.
+
+| | RG35XXSP, 640x480 (Mali-G31) | TrimUI Brick, 1024x768 (PowerVR GE8300) |
+|---|---|---|
+| Low at 50% | 49 ms, 23 fps | 99 ms, 12 fps |
+| Plain final pass | 40 ms, 28 fps | 76 ms, 15 fps |
+| Plain ground | 42 ms, 28 fps | 82 ms, 15 fps |
+| Plain walls | 46 ms, 25 fps | 96 ms, 12 fps |
+| All plain | 33 ms, 37 fps | 57 ms, 20 fps |
+| All plain, savings, 35% | 20 ms, 60 fps | 32 ms, 30 fps |
+| All plain, savings, 50% | 28 ms, 41 fps | 50 ms, 20 fps |
+| All plain, savings, 75% | 46 ms, 25 fps | 98 ms, 12 fps |
+| All plain, savings, 50%, no reflections | 26 ms, 49 fps | 51 ms, 30 fps |
+
+- **The final pass counts the most,** because it always runs at the screen's full resolution.
+- **Target: a steady 30 fps,** with plain shading and the savings: 50–60% resolution on the RG35XXSP, about 35% on the Brick.
+
+**Invalid pixels.** At the edge of a distant wall, a pixel can be evaluated metres outside it. Formulas that grow there, or `pow` with a base just below 0, give invalid numbers, and bloom spreads them over the screen. It showed as dots on the web with antialiasing, and as flashes on the Brick even without. The shaders now guard against both. `nocturnia --shot check --window 512x384` looks for such pixels.
+
 ## Decisions
 - **Flat ground:** yes. It makes the reflections and physics above possible. Hills or flyovers would mean changing both.
 - **Handling:** arcade with weight: easy to drive, slides in the wet.
