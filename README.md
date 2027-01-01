@@ -34,18 +34,22 @@ The game follows whichever device you used last, and shows on-screen controls on
 | `src/city.c` | Districts, streets, blocks, buildings, signs, lamps |
 | `src/sim.c` | Car physics, collisions, traffic |
 | `src/grid.c` | Which lights reach which patch of street |
+| `src/game.c` | The other rules both versions share: streaming, camera, spray, glows, weather, automatic resolution |
+| `src/core.h`, `src/game.h` | What all of the above offers, documented |
 | `web/shaders.glsl` | All GLSL, for both versions |
 | `web/js/shaders.js` | Puts the shaders together for a quality level |
 | `web/js/renderer.js` | Mirror pass, main pass, bloom |
-| `web/js/main.js` | Streaming, camera, HUD, game loop |
+| `web/js/game.js` | Passes controls to `game.c` and reads the state back. Keep it in step with `game.h` |
+| `web/js/main.js` | HUD, settings, game loop |
 | `web/js/input.js` | Keyboard, gamepad, touch and tilt |
 | `web/js/menu.js` | Start and pause menu |
 | `web/js/bench.js` | The benchmark |
 | `native/render.c` | The native renderer, a port of `renderer.js` |
-| `native/world.c` | Streaming and the camera, native |
-| `native/main.c` | The native program, for now the speed test |
+| `native/world.c` | Hands the streets that `game.c` asks for to the renderer |
+| `native/main.c` | The native program: window, command line |
+| `native/tests.c` | The speed test and the search for invalid pixels |
 | `platforms/` | Building and packing for handhelds |
-| `test/native.mjs` | Tests that the native city and car match the web |
+| `test/native.mjs` | Tests that the native city, car and rules match the web |
 | `test/shot.mjs` | Runs the game in headless Chrome for screenshots |
 | `test/controls.mjs` | Tests the controls and menu; the command is at the top |
 | `test/map.mjs` | Tests the street plan page; the command is at the top |

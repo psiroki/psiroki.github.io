@@ -30,7 +30,7 @@ export async function runBench({ R, x, car, goTo, step, draw, setFly, seed, leng
   for (const [n, [name, { tune = {}, res = .5, q = {}, quality = 'low' }]] of TESTS.entries()) {
     say(`Benchmark ${n + 1} of ${TESTS.length}: ${name}`); await frame();
     R.setQuality(quality, q); R.tune = { ...normal, ...tune }; R.scale = res / R.q.scale;
-    x.traffic_want(R.q.traffic); goTo(5000, -3000);
+    x.game_want(R.q.traffic); goTo(5000, -3000);
     const from = { x: car.x, z: car.z, h: car.h }, t0 = performance.now(), warm = 700 * length, seen = 1700 * length, end = warm + seen + 900 * length;
     const gaps = [], costs = []; let last = t0;
     for (;;) {

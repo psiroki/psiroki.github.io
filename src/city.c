@@ -1,12 +1,15 @@
-// City generator. x grows east, z grows south, y is up. Units are metres.
-//
-// The plane is tiled by a basketweave of districts (cells and the hubs between them).
-// Districts are cut into blocks by streets. Roads are the space left over, so every
-// block has road on all four sides and the whole road network is connected.
-// Everything a chunk returns is relative to (i*D, j*D), so numbers stay small anywhere.
-//
-// CHANNELS: 10 district stream, 11 block stream, 20-21 height, 30-31 neon, 40-41 palette,
-//           60-63 megatowers, 70-72 parishes, 80-81/84-85 avenue runs, 82/86 edge shifts
+/**
+ * @file
+ * City generator. x grows east, z grows south, y is up. Units are metres.
+ *
+ * The plane is tiled by a basketweave of districts (cells and the hubs between them).
+ * Districts are cut into blocks by streets. Roads are the space left over, so every
+ * block has road on all four sides and the whole road network is connected.
+ * Everything a chunk returns is relative to (i*D, j*D), so numbers stay small anywhere.
+ *
+ * CHANNELS: 10 district stream, 11 block stream, 20-21 height, 30-31 neon, 40-41 palette,
+ *           60-63 megatowers, 70-72 parishes, 80-81/84-85 avenue runs, 82/86 edge shifts
+ */
 #include "base.h"
 
 uint32_t S = 1;
@@ -71,8 +74,10 @@ static void solid(double x0, double z0, double x1, double z1) {
 // ---------------------------------------------------------------- the basketweave
 static int fmod6(int a) { int m = a % 6; return m < 0 ? m + 6 : m; }
 
-// Straight avenues are runs of 1, 3 or 5 segments. Runs have odd length, which keeps the
-// jog direction right wherever one run ends and the next begins.
+/**
+ * Where the run of segment idx begins. Straight avenues are runs of 1, 3 or 5 segments. Runs
+ * have odd length, which keeps the jog direction right wherever one run ends and the next begins.
+ */
 static int runStart(int ch, int line, int idx) {
   int phase = H2(ch, line, 0) % 6;
   int base = idx - fmod6(idx - phase), pos = 0;
@@ -88,7 +93,7 @@ static int runStart(int ch, int line, int idx) {
 }
 static int par(int n) { return (n & 1) ? -1 : 1; }
 
-// Offsets of the shared boundaries from their grid lines, in whole metres.
+/** edge_x and edge_z: offsets of the shared boundaries from their grid lines, in whole metres. */
 EXPORT(edge_x) int edge_x(int i, int j) {
   int j0 = runStart(80, i, j);
   return (int)roundd(par(i + j0) * D * (0.10 + 0.16 * R2(82, i, j0)));
@@ -99,7 +104,7 @@ EXPORT(edge_z) int edge_z(int i, int j) {
 }
 
 typedef struct { double x0, z0, x1, z1; } Rect;
-// Both relative to (i*D, j*D).
+/** The ground of cell (i, j), and below of hub (i, j), both relative to (i*D, j*D). */
 static Rect cellRect(int i, int j) {
   return (Rect){edge_x(i, j), edge_z(i, j), D + edge_x(i + 1, j), D + edge_z(i, j + 1)};
 }
@@ -129,8 +134,10 @@ typedef struct {
   Node leaf[64];
 } Dist;
 
+/** How high the city builds at (x, z): 0 lowrise to 1 highrise. */
 static double heightAt(double x, double z) { return clampd((fbm(20, x / 1100, z / 1100) - .28) / .42, 0, 1); }
 
+/** How wide a street is, by how many cuts came before it. */
 static double cutWidth(int depth) { return depth == 0 ? 16 : depth == 1 ? 12 : 9; }
 
 static double clearOf(const double *l, int n, double s, double lo, double hi) {
@@ -169,6 +176,7 @@ static void road(int axis, double c, double lo, double hi, double w, double trim
 
 static void fillBlock(Dist *d, Node n, int idx, int church);
 
+/** Cuts a piece of a district by a street, again and again until the pieces are blocks. */
 static void split(Dist *d, Node n, int depth, int *idx) {
   const double maxB = 1.6 * B, minB = 0.40 * B, tmin = 0.30;
   double vw = n.x1 - n.x0 - n.il - n.ir, vh = n.z1 - n.z0 - n.it - n.ib, cw = cutWidth(depth);
@@ -212,9 +220,10 @@ static const Col PAL[4][5] = {
   {{.1, 1, .45}, {.05, .8, .75}, {.75, 1, .15}, {.9, .1, .7}, {.2, .6, 1}},        // acid
   {{.15, .4, 1}, {.4, .75, 1}, {.9, .95, 1}, {1, .1, .25}, {.35, .2, 1}},          // ice
 };
+/** One of the district's neon colours. */
 static Col neonCol(Dist *d, Rng *r) { return PAL[d->pal][rngu(r) % 5]; }
 
-// Signs on one street face of a building. side: 0 west, 1 north, 2 east, 3 south.
+/** Signs on one street face of a building. side: 0 west, 1 north, 2 east, 3 south. */
 static void faceSigns(Dist *d, Rng *r, Rect q, double h, int side) {
   int alongZ = side == 0 || side == 2;
   double lo = alongZ ? q.z0 : q.x0, hi = alongZ ? q.z1 : q.x1;
@@ -251,6 +260,7 @@ static void faceSigns(Dist *d, Rng *r, Rect q, double h, int side) {
   }
 }
 
+/** What stands on a flat roof at height y. */
 static void roof(Rng *r, Rect q, double y, int tall) {
   double w = q.x1 - q.x0, l = q.z1 - q.z0;
   int n = 1 + rngu(r) % 4;
@@ -268,6 +278,7 @@ static void roof(Rng *r, Rect q, double y, int tall) {
 
 static Rect shrink(Rect q, double m) { return (Rect){q.x0 + m, q.z0 + m, q.x1 - m, q.z1 - m}; }
 
+/** One building on the lot q. mask is as in lots(). */
 static void building(Dist *d, Rng *r, Rect q, int mask) {
   double w = q.x1 - q.x0, l = q.z1 - q.z0, m = mind(w, l);
   double e = rng(r), h = (10 + 26 * rng(r)) * (.7 + d->height) + e * e * e * d->height * d->height * 230;
@@ -296,7 +307,7 @@ static void building(Dist *d, Rng *r, Rect q, int mask) {
   roof(r, t, y, h > 70);
 }
 
-// mask: which sides of this lot face the street.
+/** Divides q into lots and builds on them. mask: which sides of this lot face the street. */
 static void lots(Dist *d, Rng *r, Rect q, int mask, int depth) {
   double w = q.x1 - q.x0, l = q.z1 - q.z0, big = maxd(w, l), target = 26 + 18 * rng(r);
   if (big <= target || big < 26 || depth > 6) {
@@ -313,6 +324,7 @@ static void lots(Dist *d, Rng *r, Rect q, int mask, int depth) {
     lots(d, r, a, mask & ~8, depth + 1); lots(d, r, b, mask & ~2, depth + 1); }
 }
 
+/** Street lamps along one side of a block. */
 static void lampRow(Dist *d, Rect q, int side) {
   int alongZ = side == 0 || side == 2;
   double lo = (alongZ ? q.z0 : q.x0) + 7, hi = (alongZ ? q.z1 : q.x1) - 7, len = hi - lo;
@@ -339,7 +351,10 @@ static void lampRow(Dist *d, Rect q, int side) {
   }
 }
 
-// One possible megatower per 900 m square; it belongs to the block whose territory holds it.
+/**
+ * Whether block n has a megatower. There is one possible megatower per 900 m square; it belongs
+ * to the block whose territory holds it.
+ */
 static int megaIn(Dist *d, Node n) {
   const double L = 900, ox = (double)d->i * D, oz = (double)d->j * D;
   for (double cz = fl((oz + n.z0) / L); cz * L < oz + n.z1; cz++)
@@ -380,9 +395,13 @@ static void megatower(Dist *d, Rng *r, Rect q) {
 }
 
 // ---------------------------------------------------------------- parishes and their churches
-// A parish is 3 x 3 grid cells with their hubs, so its borders run along avenues. It has exactly
-// one church. The height field decides how big: a village church, a town church or a cathedral.
+/**
+ * The measurements of a church. A parish is 3 x 3 grid cells with their hubs, so its borders run
+ * along avenues. It has exactly one church. The height field decides how big: a village church,
+ * a town church or a cathedral.
+ */
 typedef struct { double len, wid, nave, aisle, arm, wall; int rank; } Plan;
+/** The church for a place with heightAt() h. */
 static Plan planChurch(double h) {
   Plan p; p.rank = h > .66 ? 2 : h > .33 ? 1 : 0;
   p.len = 24 + 58 * h; p.nave = 8 + 7 * h; p.wall = 6.5 + 15 * h;
@@ -391,13 +410,13 @@ static Plan planChurch(double h) {
   p.wid = p.nave + 2 * maxd(p.aisle, p.arm);
   return p;
 }
-// How much of its intended size the church keeps on this ground, 1 = all of it.
+/** How much of its intended size the church keeps on this ground, 1 = all of it. */
 static double churchFit(Plan p, double w, double l) {
   return mind(1, mind((maxd(w, l) - 2 * WALK - 2) / p.len, (mind(w, l) - 2 * WALK - 2) / p.wid));
 }
 static int div3(int a) { return a >= 0 ? a / 3 : -((2 - a) / 3); }
 
-// Where the church of parish (a, b) stands: cell (t = 0) or hub (t = 1) number (i, j).
+/** Where the church of parish (a, b) stands: cell (t = 0) or hub (t = 1) number (i, j). */
 typedef struct { int t, i, j; } Site;
 static Site churchSite(int a, int b) {
   static Site last; static int la, lb, have; static uint32_t ls;
@@ -419,8 +438,10 @@ static int siteOut[3];
 EXPORT(site_ptr) int *site_ptr(void) { return siteOut; }
 EXPORT(church_site) void church_site(int a, int b) { Site s = churchSite(a, b); siteOut[0] = s.t; siteOut[1] = s.i; siteOut[2] = s.j; }
 
-// Church coordinates: u runs from the front door (0) to the altar, v across, 0 in the middle.
-// k shrinks it to fit the ground; height gives way less (kv), so a tight site makes a slender church.
+/**
+ * Church coordinates: u runs from the front door (0) to the altar, v across, 0 in the middle.
+ * k shrinks it to fit the ground; height gives way less (kv), so a tight site makes a slender church.
+ */
 typedef struct { double x, z, k, kv; int alongZ, flip; } Frame;
 static Rect place(Frame f, double u0, double u1, double v0, double v1) {
   if (f.flip) { double t = u0; u0 = -u1; u1 = -t; }
@@ -436,6 +457,7 @@ static void cross(Frame f, double u, double v, double y, double s) {
   part(f, u - .07 * s, u + .07 * s, v - .07 * s, v + .07 * s, y, s, K_BEACON, 0, c, 0);
   part(f, u - .07 * s, u + .07 * s, v - .33 * s, v + .33 * s, y + .58 * s, .14 * s, K_BEACON, 0, c, 0);
 }
+/** Builds the church on q. rank: 0 village church, 1 town church, 2 cathedral. */
 static void church(Dist *d, Rng *r, Rect q, int rank) {
   // The stones are repeated in BOX_FS.
   static const Col STONE[4] = {{.33, .30, .25}, {.27, .13, .09}, {.35, .28, .18}, {.31, .32, .33}};   // limestone, brick, ochre plaster, pale
@@ -497,6 +519,7 @@ static void church(Dist *d, Rng *r, Rect q, int rank) {
   for (int k = 0; k < 4; k++) { Rect g = place(f, at[k][0], at[k][0], at[k][1], at[k][1]); light(g.x0, 2.2, g.z0, rank == 2 ? 30 : 22, warm, .9, 1); }
 }
 
+/** Decides what block number idx of the district becomes, and builds it. */
 static void fillBlock(Dist *d, Node n, int idx, int isChurch) {
   if (nBlock >= MAX_BLOCK) return;
   Rng r = {H3(11, d->i, d->j, idx * 2 + d->t), 0};
@@ -542,6 +565,7 @@ static void fillBlock(Dist *d, Node n, int idx, int isChurch) {
   }
 }
 
+/** Builds cell (t = 0) or hub (t = 1) number (i, j). */
 static void district(int t, int i, int j) {
   Rect q = t ? hubRect(i, j) : cellRect(i, j);
   if (q.x1 - q.x0 < 1 || q.z1 - q.z0 < 1) return;   // inside a run there is no hub
@@ -578,8 +602,10 @@ static void district(int t, int i, int j) {
   for (int k = 0; k < d.nLeaf; k++) fillBlock(&d, d.leaf[k], idx++, k == pick);
 }
 
-// Chunk (i, j): cell (i, j), the hub at its top-left corner, and the avenue segments on
-// its left and top sides.
+/**
+ * Chunk (i, j): cell (i, j), the hub at its top-left corner, and the avenue segments on
+ * its left and top sides.
+ */
 EXPORT(gen_chunk) void gen_chunk(int i, int j) {
   nInst = nLight = nRoad = nBlock = nCol = 0; maxH = 0;
   double h = AVE / 2;

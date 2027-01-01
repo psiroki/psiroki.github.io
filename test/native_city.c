@@ -1,6 +1,7 @@
 // Writes chunks and a short drive from the native build, for native.mjs to compare with the wasm.
 #include <stdio.h>
 #include "core.h"
+#include "game.h"
 
 static void put(const float *p, int n, int width) { fwrite(&n, 4, 1, stdout); fwrite(p, 4, (size_t)n * width, stdout); }
 static void chunk(int i, int j) {
@@ -19,5 +20,12 @@ int main(void) {
   for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) sim_add_chunk(i, j, 1);
   car_reset(0, 0, 1);
   for (int k = 0; k < 600; k++) { sim_step(1.0 / 60, .6, 0, k / 60 % 2 ? .15 : -.15, 0); if (k % 60 == 59) fwrite(car_ptr(), 8, 20, stdout); }
+  // The same with the game's rules on top, including a crash or two.
+  game_shuffle(5); game_want(30); stream_reset(); stream_update(0, 0, 380); game_go(0, 0, 1);
+  for (int k = 0; k < 600; k++) {
+    *game_controls() = (Controls){.gas = .8, .steer = k / 60 % 2 ? .1 : -.1}; game_step(1.0 / 60);
+    stream_update(game_state()->car.x, game_state()->car.z, 380);
+    if (k % 60 == 59) fwrite(game_state(), 8, game_size(), stdout);
+  }
   return 0;
 }

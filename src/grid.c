@@ -1,6 +1,9 @@
-// Light grid: a square of 8 m cells laid over the street plan around the camera. Each cell
-// lists the (up to 8) lights that matter most there, so a pixel only looks at its own cell.
-// The strongest come first: on Low, the shaders only read the first few.
+/**
+ * @file
+ * Light grid: a square of 8 m cells laid over the street plan around the camera. Each cell
+ * lists the (up to 8) lights that matter most there, so a pixel only looks at its own cell.
+ * The strongest come first: on Low, the shaders only read the first few.
+ */
 #include "base.h"
 
 #define N 128
@@ -23,7 +26,7 @@ EXPORT(grid_begin) void grid_begin(double x, double z) {
   for (int k = 0; k < N * N * SLOTS; k++) { cells[k] = NONE; weight[k] = 0; }
 }
 
-// Adds lights whose positions are relative to (cx, cz).
+/** Adds n lights whose positions are relative to (cx, cz). */
 void grid_add(const float *l, int n, double cx, double cz) {
   for (; n--; l += 8) {
     double x = l[0] + cx - ox, z = l[2] + cz - oz, r = l[3];

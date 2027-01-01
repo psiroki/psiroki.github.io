@@ -1,20 +1,11 @@
-// Driving simulation: the player's car, collisions and traffic. The world is flat, so
-// bodies move in x, z and heading; roll, pitch and heave are springs for show.
-// Forward is (cos h, sin h) in (x, z); right is (-sin h, cos h); +h turns right.
+/**
+ * @file
+ * Driving simulation: the player's car, collisions and traffic. The world is flat, so
+ * bodies move in x, z and heading; roll, pitch and heave are springs for show.
+ * Forward is (cos h, sin h) in (x, z); right is (-sin h, cos h); +h turns right.
+ */
 #include "base.h"
-#ifdef __wasm__
-#define IMPORT(n) __attribute__((import_module("env"), import_name(#n)))
-IMPORT(sin) double sin_(double);
-IMPORT(cos) double cos_(double);
-IMPORT(atan2) double atan2_(double, double);
-#else
-#include <math.h>
-static inline double sin_(double v) { return sin(v); }
-static inline double cos_(double v) { return cos(v); }
-static inline double atan2_(double y, double x) { return atan2(y, x); }
-#endif
-static inline double sqrt_(double v) { return __builtin_sqrt(v); }
-#define PI 3.14159265358979
+#include "maths.h"
 
 void gen_chunk(int i, int j);
 float *road_ptr(void); int road_count(void);
@@ -54,7 +45,7 @@ EXPORT(sim_add_chunk) void sim_add_chunk(int i, int j, int near) {
 }
 
 // ---------------------------------------------------------------- puddles
-// The same noise as puddle() in the ground shader. It repeats every 512 m.
+/** The same noise as in puddle() in the ground shader. It repeats every 512 m. */
 static double pn(double x, double z, double s, uint32_t mask, uint32_t seed) {
   x /= s; z /= s;
   double fx = fl(x), fz = fl(z), u = x - fx, v = z - fz;
@@ -70,9 +61,15 @@ EXPORT(puddle) double puddle(double x, double z) {
 }
 
 // ---------------------------------------------------------------- bodies and collision
-typedef struct { double x, z, h, vx, vz, w, hl, hw; } Body;   // hl, hw: half length, half width
+/** Anything that moves: position, heading, speed, turning speed w, half length and half width. */
+typedef struct { double x, z, h, vx, vz, w, hl, hw; } Body;
 
-// Overlap depth of body a and an oriented box, or 0. The normal points towards a.
+/**
+ * Overlap depth of body a and an oriented box at (bx, bz), or 0.
+ * @param bh,bl,bw the box's heading, half length and half width
+ * @param nx,nz out: the normal, pointing towards a
+ * @param px,pz out: the point of contact
+ */
 static double overlap(const Body *a, double bx, double bz, double bh, double bl, double bw,
                       double *nx, double *nz, double *px, double *pz) {
   double ca = cos_(a->h), sa = sin_(a->h), cb = cos_(bh), sb = sin_(bh);
@@ -101,8 +98,9 @@ static double overlap(const Body *a, double bx, double bz, double bh, double bl,
   return best;
 }
 
-#define INERTIA 1.7      // moment of inertia / mass, m^2
-// Collision response between a and an optional movable b. Returns the closing speed.
+/** Moment of inertia / mass, m^2. */
+#define INERTIA 1.7
+/** Collision response between a and an optional movable b. Returns the closing speed. */
 static double bounce(Body *a, Body *b, double nx, double nz, double px, double pz) {
   double rx = px - a->x, rz = pz - a->z, qx = 0, qz = 0;
   double vx = a->vx - a->w * rz, vz = a->vz + a->w * rx;
@@ -123,6 +121,7 @@ static double bounce(Body *a, Body *b, double nx, double nz, double px, double p
   return -vn;
 }
 
+/** Pushes a out of every building it touches. Returns the hardest closing speed, 0 for none. */
 static double hitWorld(Body *a) {
   double hit = 0, r = a->hl + a->hw;
   for (int k = 0; k < nCols; k++) {
@@ -141,11 +140,20 @@ static double hitWorld(Body *a) {
 // ---------------------------------------------------------------- traffic
 #define MAX_T 160
 #define T_OUT 9          // x z h | speed brake kind(0 none, 1 car, 2 van) | id knocked indicator
+/** A car in traffic. It follows lanes, until the player knocks it out of them. */
 typedef struct {
-  Body b; Road r; int dir, on, knocked, turning;
-  double s, off, v, brake, stuck, ghost;
-  Road nr; int ndir, next; double noff, turnAt;    // next: 0 nothing, 1 a turn, 2 straight on
-  double p[6], t, len; uint32_t id;
+  Body b;
+  Road r;                           /**< the road it is on */
+  int dir;                          /**< 1 towards the road's hi end, -1 towards lo */
+  int on, knocked, turning;
+  double s, off, v;                 /**< position along the road, lane offset from its centre, speed */
+  double brake, stuck;              /**< stuck: seconds without moving */
+  double ghost;                     /**< seconds left of ignoring others, to break gridlock */
+  Road nr;                          /**< the road it takes next */
+  int ndir, next;                   /**< next: 0 nothing, 1 a turn, 2 straight on */
+  double noff, turnAt;              /**< turnAt: where along the current road to change over */
+  double p[6], t, len;              /**< a turn: 3 points of a curve, progress 0 to 1, length */
+  uint32_t id;
 } Agent;
 static Agent ag[MAX_T];
 static double tout[MAX_T * T_OUT];
@@ -155,15 +163,18 @@ static Rng tr = {77, 0};
 EXPORT(traffic_ptr) double *traffic_ptr(void) { return tout; }
 EXPORT(traffic_want) void traffic_want(int n) { nWant = imin(n, MAX_T); }
 
+/** How far a lane is from the centre of a road of width w. Avenues have two; h picks one. */
 static double laneOff(double w, uint32_t h) { return w > 20 ? (h & 1 ? 4.2 : 9.4) : w / 4; }
-// Where the lane runs on the cross axis. Nocturnia drives on the right.
+/** Where the lane runs on the cross axis. Nocturnia drives on the right. */
 static double laneC(const Road *r, int dir, double off) { return r->c + (r->axis == 0 ? 1 : -1) * dir * off; }
+/** The usual speed on a road, in m/s. */
 static double limitV(const Road *r) { return r->w > 20 ? 17 : r->w > 11 ? 11 : 7; }
+/** Where the road ends in the direction of travel. */
 static double endOf(const Agent *a) { return a->dir > 0 ? a->r.hi : a->r.lo; }
-// +x to +z is a right turn.
+/** Whether the next turn is a right turn, as from +x to +z. */
 static int isRight(const Agent *a) { return (a->r.axis == 0) == (a->dir == a->ndir); }
 
-// Pick one of the junctions ahead at random.
+/** Picks one of the junctions ahead at random. */
 static void plan(Agent *a) {
   a->next = 0;
   double n = 0;
@@ -190,12 +201,14 @@ static void plan(Agent *a) {
   }
 }
 
+/** Puts the body where its lane position says. */
 static void place(Agent *a) {
   double c = laneC(&a->r, a->dir, a->off);
   if (a->r.axis == 0) { a->b.x = a->s; a->b.z = c; a->b.h = a->dir > 0 ? 0 : PI; }
   else { a->b.z = a->s; a->b.x = c; a->b.h = a->dir > 0 ? PI / 2 : -PI / 2; }
 }
 
+/** Starts a on a random road, minR to maxR metres from the player. May find no room; try again later. */
 static void spawn(Agent *a, const Body *me, double minR, double maxR) {
   a->on = 0;
   if (!nRoads) return;
@@ -224,7 +237,8 @@ static void spawn(Agent *a, const Body *me, double minR, double maxR) {
   }
 }
 
-static void slideStep(Agent *a, double dt) {           // hit by the player: slide to a stop
+/** A car that the player has hit slides to a stop. */
+static void slideStep(Agent *a, double dt) {
   Body *b = &a->b;
   double v = sqrt_(b->vx * b->vx + b->vz * b->vz), k = v > 0 ? maxd(0, v - 6 * dt) / v : 0;
   b->vx *= k; b->vz *= k; b->w *= 1 - 2 * dt;
@@ -233,6 +247,7 @@ static void slideStep(Agent *a, double dt) {           // hit by the player: sli
   a->v = 0; a->brake = 1;
 }
 
+/** Drives a, which is number self in ag, for dt seconds. */
 static void agentStep(Agent *a, int self, const Body *me, double dt) {
   if (a->knocked) { slideStep(a, dt); return; }
   double c = cos_(a->b.h), s = sin_(a->b.h);
@@ -289,17 +304,20 @@ static double steer, roll, pitch, heave, vRoll, vPitch, vHeave, spin, slip, wet,
 static double carOut[C_OUT];
 EXPORT(car_ptr) double *car_ptr(void) { return carOut; }
 
+/** How high the ground is at (x, z): pavements are a little above the road. */
 static double kerbAt(double x, double z) {
   for (int k = 0; k < nBlocks; k++)
     if (x > blocks[k].x0 && x < blocks[k].x1 && z > blocks[k].z0 && z < blocks[k].z1) return .14;
   return 0;
 }
 
-// Magic-formula tyre: sideways force as a share of the available grip. The first number sets
-// how much is lost in a full slide: 1.3 keeps 89%, a realistic 1.55 only 65%.
+/**
+ * Magic-formula tyre: sideways force as a share of the available grip. The first number sets
+ * how much is lost in a full slide: 1.3 keeps 89%, a realistic 1.55 only 65%.
+ */
 static double tyre(double slipAngle) { return sin_(1.3 * atan2_(11 * slipAngle, 1)); }
 
-// A bicycle model, with all forces per unit of mass.
+/** Moves the player's car. A bicycle model, with all forces per unit of mass. */
 static void carStep(double dt, double gas, double brake, double st, double hand) {
   const double G = 9.81, La = 1.32, Lb = 1.38, LL = La + Lb;
   double c = cos_(me.h), s = sin_(me.h);
@@ -390,9 +408,11 @@ EXPORT(car_place) void car_place(double x, double z, double h) {
   vRoll = vPitch = vHeave = accF = accR = slip = impact = 0;
 }
 
-// Put the car in a lane of the road nearest to (x, z). A fresh start prefers an avenue and
-// faces the longer way; otherwise the car keeps its rough heading. fresh = 2 is a spot picked
-// on the street plan: the nearest street counts, however small.
+/**
+ * Puts the car in a lane of the road nearest to (x, z). A fresh start prefers an avenue and
+ * faces the longer way; otherwise the car keeps its rough heading. fresh = 2 is a spot picked
+ * on the street plan: the nearest street counts, however small.
+ */
 EXPORT(car_reset) void car_reset(double x, double z, int fresh) {
   double best = 1e30, bs = 0; Road *r = 0;
   for (int k = 0; k < nRoads; k++) {

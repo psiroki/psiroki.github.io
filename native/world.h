@@ -1,10 +1,17 @@
-// The city around the player: streaming, the car and traffic as the renderer wants them, fog.
+/**
+ * @file
+ * Ties the shared rules (src/game.h) to the native renderer: whenever the rules ask for other
+ * chunks, they are generated here and handed to the renderer. The web version does this in main.js.
+ */
 #pragma once
+#include <stdint.h>
 #include "render.h"
 
-typedef struct { Frame f; Quality q; double refreshed[2]; int fresh; float fog_goal[3]; double since_fog; Vehicle traffic[160]; int fly; Cam fly_cam; } World;
-
-void world_init(World *w, uint32_t seed);
-void world_quality(World *w, const Quality *q);
-void world_go(World *w, double x, double z, int fresh);              // see car_reset()
-void world_step(World *w, double dt, double gas, double brake, double steer, double hand);
+/** Starts a city. Call it once, before anything else here. */
+void world_start(uint32_t seed);
+/** Changes the quality level: shaders, view distance and traffic. */
+void world_quality(const Quality *q);
+/** Loads the streets around (x, z) and puts the car there. fresh is as in car_reset(). */
+void world_go(double x, double z, int fresh);
+/** Advances the game by dt seconds and loads streets as needed. Set game_controls() first. */
+void world_step(double dt);

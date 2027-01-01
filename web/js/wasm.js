@@ -1,6 +1,6 @@
 // Loads the WASM module and wraps the generator's output buffers.
 export async function loadWasm(source) {
-  const env = { sin: Math.sin, cos: Math.cos, atan2: Math.atan2 };
+  const env = { sin: Math.sin, cos: Math.cos, atan2: Math.atan2, exp: Math.exp, pow: Math.pow };
   const bytes = source ?? await (await fetch(new URL('../nocturnia.wasm', import.meta.url))).arrayBuffer();
   return (await WebAssembly.instantiate(bytes, { env })).instance.exports;
 }

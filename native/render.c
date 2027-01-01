@@ -1,21 +1,32 @@
-// OpenGL ES 3 renderer, a port of web/js/renderer.js: change both together.
-// Each frame: mirrored city -> main scene (HDR, multisampled) -> bloom -> screen.
+/**
+ * @file
+ * The OpenGL ES 3 renderer, see render.h.
+ * Each frame: mirrored city -> main scene (HDR, multisampled) -> bloom -> screen.
+ */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "app.h"
 #include "core.h"
 #include "gl.h"
 #include "models.h"
 #include "render.h"
 #include "shaders.h"
 
+/** Size of a chunk in metres. */
 #define CHUNK 240.0
-#define INST 48                          // bytes per box
+/** Bytes per box. */
+#define INST 48
+/** Boxes are sorted by what draws them, and when. */
 enum { G_SOLID, G_SMALL, G_GROUND, G_HOLO, G_ROOF, G_TREE, GROUPS };
-// Vertex ranges in the box mesh. No more than three faces of a box can be seen, so most are
-// drawn as a half box that turns to the camera. From above, a pitched roof shows more.
+/**
+ * Vertex ranges in the box mesh, as first and count. No more than three faces of a box can be
+ * seen, so most are drawn as a half box that turns to the camera. From above, a pitched roof
+ * shows more.
+ */
 #define HALF 0, 18
 #define FULL 18, 36
+/** A byte offset into the bound buffer, as GL wants it. */
 #define AT(bytes) ((const void *)(intptr_t)(bytes))
 
 const Quality QUALITY[QUALITIES] = {
@@ -25,43 +36,64 @@ const Quality QUALITY[QUALITIES] = {
   {.name = "ultra", .lights = 8, .taps = 4, .ripples = 1, .scale = 1, .msaa = 4, .mirror = 1, .view = 960, .rain = 20000, .splash = 2000, .traffic = 110},
 };
 
+/** A linked program and where its uniforms are. */
 typedef struct { GLuint p; GLint uOff, uAxes, uP, uQ, uInv, uModel, uColor, uState, uRain, uVel; } Program;
+/** Something to draw into: a texture, or renderbuffers for colour and depth. */
 typedef struct { int w, h; GLuint fb, tex, rb[2]; } Target;
+/** A buffer of n instances and how to read it. */
 typedef struct { GLuint vao, buf; int n; } Vao;
-typedef struct { int i, j; double x, z; Vao box, halo; int start[GROUPS], count[GROUPS], slabs; float b[5]; } Chunk;
+/** A loaded chunk. */
+typedef struct {
+  int i, j;
+  double x, z;                      /**< its corner in the world */
+  Vao box, halo;
+  int start[GROUPS], count[GROUPS]; /**< the boxes of each group */
+  int slabs;                        /**< how many of G_GROUND are pavements; the rest is road paint */
+  float b[5];                       /**< bounds: x0 z0 x1 z1 height */
+} Chunk;
+/** A chunk in view: its corner relative to the camera, and its distance. */
 typedef struct { const Chunk *c; float x, z, dist; } Seen;
 
 static Quality q;
+/** 3D resolution relative to the screen. */
 static float scale;
+/** dirty: the render targets have to be made again. */
 static int dirty, screen_w, screen_h;
-// Every program compiled so far. Variants share the ones whose source is the same.
+/** Every program compiled so far. Variants share the ones whose source is the same. */
 static struct { char *source[2]; Program p; } built[64];
 static int n_built;
+/** The programs of the current quality level. */
 static Program prog[PROGRAMS];
+/** cells and light_data hold the light grid; ubo the Frame block for the scene and for its mirror image. */
 static GLuint cube, quad, empty, cells, light_data, ubo[2];
 static struct { GLuint vao; int n; } models[MODELS];
 static Vao plane, dyn_halo, puffs, shadows;
 static Target mirror, hdr, ms, bloom[6];
+/** The corner of the light grid. */
 static double gx, gz;
 #define MAX_CHUNKS 256
 static Chunk chunks[MAX_CHUNKS];
 static int n_chunks;
+/** The chunks in view, nearest first. */
 static Seen vis[MAX_CHUNKS];
 static int n_vis;
 
 // ------------------------------------------------------------------ small maths, column-major
 typedef struct { float m[16]; } Mat;
+/** a times b: applies b first. */
 static Mat mul(Mat a, Mat b) {
   Mat o;
   for (int c = 0; c < 4; c++) for (int r = 0; r < 4; r++)
     o.m[c * 4 + r] = a.m[r] * b.m[c * 4] + a.m[4 + r] * b.m[c * 4 + 1] + a.m[8 + r] * b.m[c * 4 + 2] + a.m[12 + r] * b.m[c * 4 + 3];
   return o;
 }
+/** Moves to (x, y, z) and turns to heading h. */
 static Mat place(float x, float y, float z, double h) { float c = cos(h), s = sin(h); return (Mat){{c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, x, y, z, 1}}; }
 static Mat spin_z(double a) { float c = cos(a), s = sin(a); return (Mat){{c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}}; }
 static Mat tilt(double roll, double pitch) { float c = cos(roll), s = sin(roll); return mul(spin_z(pitch), (Mat){{1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1}}); }
+/** v modulo n, never negative. Keeps positions small enough for floats far from the origin. */
 static double wrap(double v, double n) { return v - floor(v / n) * n; }
-// The box spans from -H to H so that the mirrored city is covered too.
+/** Whether a box, relative to the camera, may be visible through the matrix m. */
 static int in_view(const float *m, float x0, float y0, float z0, float x1, float y1, float z1) {
   for (int k = 0; k < 5; k++) {
     int ax = k >> 1; float s = k & 1 ? -1 : 1, a = m[3] + s * m[ax], b = m[7] + s * m[4 + ax], c = m[11] + s * m[8 + ax], d = m[15] + s * m[12 + ax];
@@ -71,14 +103,18 @@ static int in_view(const float *m, float x0, float y0, float z0, float x1, float
 }
 
 // ------------------------------------------------------------------ buffers
+/** A buffer with fixed contents. */
 static GLuint buffer(const void *data, size_t size) { GLuint b; gl.GenBuffers(1, &b); gl.BindBuffer(GL_ARRAY_BUFFER, b); gl.BufferData(GL_ARRAY_BUFFER, size, data, GL_STATIC_DRAW); return b; }
+/** Reads vertex attribute i as n floats from the bound buffer. div 1 advances it per instance. */
 static void attr(int i, int n, int stride, int off, int div) { gl.EnableVertexAttribArray(i); gl.VertexAttribPointer(i, n, GL_FLOAT, GL_FALSE, stride, AT(off)); gl.VertexAttribDivisor(i, div); }
+/** n boxes, 12 floats each as gen_chunk() makes them. */
 static Vao box_vao(const float *data, int n) {
   Vao v = {.n = n}; gl.GenVertexArrays(1, &v.vao); gl.BindVertexArray(v.vao);
   gl.BindBuffer(GL_ARRAY_BUFFER, cube); attr(0, 3, 24, 0, 0); attr(1, 3, 24, 12, 0);
   v.buf = buffer(data, (size_t)n * INST); for (int k = 0; k < 3; k++) attr(2 + k, 4, INST, k * 16, 1);
   return v;
 }
+/** n flat sprites, 8 floats each: glows, spray or shadows. */
 static Vao sprite_vao(const float *data, int n) {
   Vao v = {.n = n}; gl.GenVertexArrays(1, &v.vao); gl.BindVertexArray(v.vao);
   gl.BindBuffer(GL_ARRAY_BUFFER, quad); attr(0, 2, 8, 0, 0);
@@ -86,11 +122,14 @@ static Vao sprite_vao(const float *data, int n) {
   return v;
 }
 static void free_vao(Vao *v) { gl.DeleteVertexArrays(1, &v->vao); gl.DeleteBuffers(1, &v->buf); }
+/** Replaces the sprites in v. */
 static void upload(Vao *v, const float *data, int n) { v->n = n; if (!n) return; gl.BindBuffer(GL_ARRAY_BUFFER, v->buf); gl.BufferData(GL_ARRAY_BUFFER, (size_t)n * 32, data, GL_DYNAMIC_DRAW); }
+/** A texture that is read as a table, without filtering. */
 static GLuint data_texture(GLenum format, int w, int h) {
   GLuint t; gl.GenTextures(1, &t); gl.BindTexture(GL_TEXTURE_2D, t); gl.TexStorage2D(GL_TEXTURE_2D, 1, format, w, h);
   gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); return t;
 }
+/** The mesh behind HALF and FULL: position and normal per vertex. */
 static GLuint make_cube(void) {
   static const int corner[6][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}};
   float v[9 * 6 * 6], *o = v;
@@ -105,6 +144,7 @@ static GLuint make_cube(void) {
 }
 
 // ------------------------------------------------------------------ shaders
+/** Fills prog for the current quality level, compiling only what is new. */
 static void compile(void) {
   const int numbers[NUMBERS] = {q.lights, q.taps, q.ripples, q.plain, q.raw};
   GLuint sh[PROGRAMS][2]; int at[PROGRAMS], first_new = n_built;
@@ -141,6 +181,7 @@ static void compile(void) {
   }
   for (int k = 0; k < PROGRAMS; k++) prog[k] = built[at[k]].p;
 }
+/** Switches to program P_... and returns it, for setting its uniforms. */
 static Program *use(int k) { gl.UseProgram(prog[k].p); return &prog[k]; }
 
 void render_quality(const Quality *to) {
@@ -149,7 +190,14 @@ void render_quality(const Quality *to) {
 void render_scale(float s) { if (s != scale) { scale = s; dirty = 1; } }
 
 // ------------------------------------------------------------------ render targets
+/** How many mipmap levels a texture of this size can have. */
 static int levels_of(int w, int h) { int n = 1; for (int v = w > h ? w : h; v > 1; v >>= 1) n++; return n; }
+/**
+ * Makes something to draw into.
+ * @param depth 1 to add a depth buffer
+ * @param levels mipmap levels of the texture
+ * @param samples 0 for a texture, more for an antialiased renderbuffer
+ */
 static Target target(int w, int h, int depth, int levels, int samples) {
   Target t = {.w = w, .h = h}; GLenum format = q.small ? GL_R11F_G11F_B10F : GL_RGBA16F;
   gl.GenFramebuffers(1, &t.fb); gl.BindFramebuffer(GL_FRAMEBUFFER, t.fb);
@@ -170,6 +218,7 @@ static Target target(int w, int h, int depth, int levels, int samples) {
 }
 static void free_target(Target *t) { gl.DeleteFramebuffers(1, &t->fb); gl.DeleteTextures(1, &t->tex); gl.DeleteRenderbuffers(2, t->rb); *t = (Target){0}; }
 static int at_least(int low, double v) { int n = floor(v + .5); return n < low ? low : n; }
+/** Makes the render targets again if the window, the scale or the quality has changed. */
 static void resize(int w, int h) {
   if (w != screen_w || h != screen_h) { screen_w = w; screen_h = h; dirty = 1; }
   if (!dirty) return;
@@ -192,6 +241,7 @@ int render_bad_pixels(void) {
 
 // ------------------------------------------------------------------ chunks
 int render_has_chunk(int i, int j) { for (int k = 0; k < n_chunks; k++) if (chunks[k].i == i && chunks[k].j == j) return 1; return 0; }
+/** Which group a kind of box belongs to. */
 static int group(int kind) {
   switch (kind) { case 1: case 3: case 4: return G_SMALL; case 5: case 7: case 8: return G_GROUND; case 9: return G_HOLO; case 10: return G_TREE; case 12: return G_ROOF; }
   return G_SOLID;
@@ -215,8 +265,11 @@ void render_add_chunk(int i, int j) {
   c.box = box_vao(data, n); c.halo = sprite_vao(light_ptr(), light_count()); free(data);
   chunks[n_chunks++] = c;
 }
-void render_keep_chunks(int (*keep)(int i, int j)) {
-  for (int k = n_chunks - 1; k >= 0; k--) if (!keep(chunks[k].i, chunks[k].j)) { free_vao(&chunks[k].box); free_vao(&chunks[k].halo); chunks[k] = chunks[--n_chunks]; }
+void render_keep_chunks(const int *list, int n) {
+  for (int k = n_chunks - 1; k >= 0; k--) {
+    int at = 0; while (at < n && (list[2 * at] != chunks[k].i || list[2 * at + 1] != chunks[k].j)) at++;
+    if (at == n) { free_vao(&chunks[k].box); free_vao(&chunks[k].halo); chunks[k] = chunks[--n_chunks]; }
+  }
 }
 void render_grid(double ox, double oz) {
   gx = ox; gz = oz; gl.ActiveTexture(GL_TEXTURE0);
@@ -239,20 +292,31 @@ void render_init(void) {
 }
 
 // ------------------------------------------------------------------ drawing
+/** Draws count boxes of a chunk from number first on, with the given range of the box mesh. */
 static void boxes_from(const Program *p, const Seen *v, int first, int count, GLint from, GLsizei vertices) {
   if (count <= 0) return;
   gl.BindVertexArray(v->c->box.vao); gl.Uniform3f(p->uOff, v->x, 0, v->z); gl.BindBuffer(GL_ARRAY_BUFFER, v->c->box.buf);
   for (int k = 0; k < 3; k++) gl.VertexAttribPointer(2 + k, 4, GL_FLOAT, GL_FALSE, INST, AT(first * INST + k * 16));
   gl.DrawArraysInstanced(GL_TRIANGLES, from, vertices, count);
 }
+/** Draws n groups of a chunk's boxes, starting with group g. */
 static void boxes(const Program *p, const Seen *v, int g, int n) {
   int count = 0; for (int k = g; k < g + n; k++) count += v->c->count[k];
   if (g == G_ROOF) boxes_from(p, v, v->c->start[g], count, FULL); else boxes_from(p, v, v->c->start[g], count, HALF);
 }
+/** Draws a vehicle model. */
 static void part(const Program *p, int model, Mat at) { gl.BindVertexArray(models[model].vao); gl.UniformMatrix4fv(p->uModel, 1, GL_FALSE, at.m); gl.DrawArrays(GL_TRIANGLES, 0, models[model].n); }
 static void sprites(const Vao *v) { gl.BindVertexArray(v->vao); gl.DrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, v->n); }
 
-static void scene(const Frame *s, const float *inv, const float *axes, int mirrored) {
+/**
+ * Draws the city into the bound framebuffer.
+ * @param lights 1 if the player's headlights are on
+ * @param inv turns a position on the screen into a direction
+ * @param axes the camera's right and forward on the ground: x, z for each
+ * @param mirrored 1 for the upside-down city that the wet ground reflects, which needs less detail
+ */
+static void scene(const Game *s, int lights, const float *inv, const float *axes, int mirrored) {
+  const Vehicle *traffic = game_vehicles(); int n_traffic = s->vehicles;
   const Cam *cam = &s->cam; const Car *car = &s->car;
   gl.Enable(GL_DEPTH_TEST); gl.DepthMask(GL_TRUE); gl.DepthFunc(GL_LEQUAL); gl.Disable(GL_BLEND); gl.Enable(GL_CULL_FACE);
   gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -261,15 +325,15 @@ static void scene(const Frame *s, const float *inv, const float *axes, int mirro
   Program *p = use(P_car);                                   // vehicles first: they cover a lot of road
   if (s->show_car) {
     Mat body = place(car->x - cam->x, car->y, car->z - cam->z, car->h);
-    gl.Uniform3f(p->uColor, .16f, .17f, .20f); gl.Uniform4f(p->uState, car->brake, 0, 0, s->lights ? 1 : 0);
+    gl.Uniform3f(p->uColor, .16f, .17f, .20f); gl.Uniform4f(p->uState, car->brake, 0, 0, lights);
     part(p, M_PLAYER, mul(body, tilt(car->roll, car->pitch)));
     for (int k = 0; k < 4; k++) {
       float x = WHEELS[k][0], side = WHEELS[k][1]; double a = (x > 0 ? car->steer : 0) + (side < 0 ? M_PI : 0);
       part(p, M_WHEEL, mul(body, mul(place(x, .34f, side * .87f, a), spin_z(-car->spin * side))));
     }
   }
-  for (int k = 0; k < s->n_traffic; k++) {
-    const Vehicle *t = &s->traffic[k]; float x = t->x - cam->x, z = t->z - cam->z, d = hypotf(x, z);
+  for (int k = 0; k < n_traffic; k++) {
+    const Vehicle *t = &traffic[k]; float x = t->x - cam->x, z = t->z - cam->z, d = hypotf(x, z);
     if (d > q.view * .8f || (mirrored && d > 220) || x * axes[2] + z * axes[3] < -8) continue;
     gl.Uniform3f(p->uColor, t->color[0], t->color[1], t->color[2]); gl.Uniform4f(p->uState, t->brake, t->signal < 0 || t->knocked, t->signal > 0 || t->knocked, 1);
     part(p, t->kind == 2 ? M_VAN : M_CAR, place(x, 0, z, t->h));
@@ -306,20 +370,22 @@ static void scene(const Frame *s, const float *inv, const float *axes, int mirro
     if (puffs.n) { gl.BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); p = use(P_puff); gl.Uniform4fv(p->uAxes, 1, axes); sprites(&puffs); gl.BlendFunc(GL_ONE, GL_ONE); }
     gl.BindVertexArray(empty);
     if (q.splash) { p = use(P_splash); gl.Uniform4fv(p->uAxes, 1, axes); gl.Uniform3f(p->uRain, wrap(cam->x, 36), 0, wrap(cam->z, 36)); gl.DrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, q.splash); }
-    if (q.rain) { p = use(P_rain); gl.Uniform3f(p->uRain, wrap(cam->x, 40), wrap(cam->y, 20), wrap(cam->z, 40)); gl.Uniform3f(p->uVel, s->vel[0], s->vel[1], s->vel[2]); gl.DrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, q.rain); }
+    if (q.rain) { p = use(P_rain); gl.Uniform3f(p->uRain, wrap(cam->x, 40), wrap(cam->y, 20), wrap(cam->z, 40)); gl.Uniform3f(p->uVel, s->wind[0], s->wind[1], s->wind[2]); gl.DrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, q.rain); }
   }
   gl.Disable(GL_BLEND); gl.DepthMask(GL_TRUE);
 }
 
+/** For qsort: nearest first, so that near walls hide what is behind them before it is shaded. */
 static int nearer(const void *a, const void *b) { float d = ((const Seen *)a)->dist - ((const Seen *)b)->dist; return (d > 0) - (d < 0); }
 static void bind(int unit, GLuint tex) { gl.ActiveTexture(GL_TEXTURE0 + unit); gl.BindTexture(GL_TEXTURE_2D, tex); }
+/** Runs a full-screen pass from src to dst. a, b, c are the program's uP. */
 static void pass(const Program *p, const Target *src, const Target *dst, float a, float b, float c) {
   gl.BindFramebuffer(GL_FRAMEBUFFER, dst->fb); gl.Viewport(0, 0, dst->w, dst->h); bind(3, src->tex); gl.Uniform4f(p->uP, a, b, c, 0); gl.DrawArrays(GL_TRIANGLES, 0, 3);
 }
-// Tells tile-based GPUs, which all handhelds have, not to write out depth that nobody reads.
+/** Tells tile-based GPUs, which all handhelds have, not to write out depth that nobody reads. */
 static void drop_depth(void) { gl.InvalidateFramebuffer(GL_FRAMEBUFFER, 1, (GLenum[]){GL_DEPTH_ATTACHMENT}); }
 
-void render_frame(const Frame *s, int width, int height) {
+void render_frame(const Game *s, int lights, int width, int height) {
   resize(width, height);
   const Cam *cam = &s->cam; const Car *car = &s->car; int w = hdr.w, h = hdr.h;
   float cy = cosf(cam->yaw), sy = sinf(cam->yaw), cp = cosf(cam->pitch), sp = sinf(cam->pitch), cr = cosf(cam->roll), sr = sinf(cam->roll);
@@ -333,8 +399,8 @@ void render_frame(const Frame *s, int width, int height) {
   float inv[16] = {r[0] * tx, r[1] * tx, r[2] * tx, 0, u[0] * ty, u[1] * ty, u[2] * ty, 0, 0, 0, 0, 0, f[0], f[1], f[2], 1};
   float axes[4] = {r0[0], r0[2], cy, sy}, hx = cos(car->h), hz = sin(car->h);
   float rest[32] = {wrap(cam->x, 512), cam->y, wrap(cam->z, 512), fmod(s->time, 3600), cam->x - gx, cam->z - gz, 0, 0,
-    car->x + hx * 2.2 - cam->x, .62f, car->z + hz * 2.2 - cam->z, s->lights ? 1 : 0, hx, -.035f, hz, s->flash, s->fog[0], s->fog[1], s->fog[2], .0021f,
-    q.view, 1, w, h, car->x - hx * 2.4 - cam->x, .7f, car->z - hz * 2.4 - cam->z, s->lights ? .10f + .5f * car->brake : 0, hx, hz, .88f, 0};
+    car->x + hx * 2.2 - cam->x, .62f, car->z + hz * 2.2 - cam->z, lights, hx, -.035f, hz, s->flash, s->fog[0], s->fog[1], s->fog[2], .0021f,
+    q.view, 1, w, h, car->x - hx * 2.4 - cam->x, .7f, car->z - hz * 2.4 - cam->z, lights ? .10f + .5f * car->brake : 0, hx, hz, .88f, 0};
   memcpy(F + 16, rest, sizeof rest);
   for (int k = 0; k < 2; k++) {
     if (k) { F[16 + 21] = -1; F[16 + 22] = mirror.w; F[16 + 23] = mirror.h; }
@@ -352,24 +418,24 @@ void render_frame(const Frame *s, int width, int height) {
   if (q.no_city) n_vis = 0;
   qsort(vis, n_vis, sizeof *vis, nearer);
   static float shade[160 * 8]; int ns = 0;
-  for (int k = 0; k < s->n_traffic && ns < 160; k++) {
-    const Vehicle *t = &s->traffic[k]; float x = t->x - cam->x, z = t->z - cam->z; int van = t->kind == 2;
+  for (int k = 0; k < (int)s->vehicles && ns < 160; k++) {
+    const Vehicle *t = &game_vehicles()[k]; float x = t->x - cam->x, z = t->z - cam->z; int van = t->kind == 2;
     if (x * x + z * z < 250 * 250) memcpy(shade + 8 * ns++, (float[]){x, .02f, z, van ? 2.7f : 2.25f, cosf(t->h), sinf(t->h), van ? 1.02f : .98f, .88f}, 32);
   }
-  upload(&shadows, shade, ns); upload(&dyn_halo, s->halos, s->n_halos); upload(&puffs, s->puffs, s->n_puffs);
+  upload(&shadows, shade, ns); upload(&dyn_halo, game_halos(), s->halos); upload(&puffs, game_puffs(), s->puffs);
 
   // 1. The city upside down, for the wet ground to reflect.
   gl.ClearColor(0, 0, 0, 0);
   gl.BindBufferBase(GL_UNIFORM_BUFFER, 0, ubo[1]);
   gl.BindFramebuffer(GL_FRAMEBUFFER, mirror.fb); gl.Viewport(0, 0, mirror.w, mirror.h);
-  if (q.no_mirror) gl.Clear(GL_COLOR_BUFFER_BIT); else scene(s, inv, axes, 1);
+  if (q.no_mirror) gl.Clear(GL_COLOR_BUFFER_BIT); else scene(s, lights, inv, axes, 1);
   drop_depth();
   bind(2, mirror.tex); gl.GenerateMipmap(GL_TEXTURE_2D);
 
   // 2. The scene itself.
   gl.BindBufferBase(GL_UNIFORM_BUFFER, 0, ubo[0]);
   gl.BindFramebuffer(GL_FRAMEBUFFER, ms.fb ? ms.fb : hdr.fb); gl.Viewport(0, 0, w, h);
-  scene(s, inv, axes, 0);
+  scene(s, lights, inv, axes, 0);
   if (ms.fb) {
     gl.BindFramebuffer(GL_READ_FRAMEBUFFER, ms.fb); gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.fb);
     gl.BlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);

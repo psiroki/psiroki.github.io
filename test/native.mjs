@@ -30,4 +30,15 @@ for (let k = 0; k < 600; k++) {
   off = Math.max(off, Math.hypot(c[0] - cars.getFloat64(o, true), c[1] - cars.getFloat64(o + 8, true))); gone = Math.hypot(c[0] - from[0], c[1] - from[1]);
 }
 check('the car drives the same', off < .05 && gone > 50, `${off.toExponential(1)} m apart after 10 s and ${gone.toFixed(0)} m`);
+at += 10 * 160;
+
+// The camera, fog, spray and everything else in game.h.
+x.game_shuffle(5); x.game_want(30); x.stream_reset(); x.stream_update(0, 0, 380); x.game_go(0, 0, 1);
+const size = x.game_size(), state = () => new Float64Array(x.memory.buffer, x.game_state(), size); let worst = 0, seen = 0;
+for (let k = 0; k < 600; k++) {
+  new Float64Array(x.memory.buffer, x.game_controls(), 11).set([.8, 0, Math.floor(k / 60) % 2 ? .1 : -.1, 0, 0, 0, 0, 0, 0, 0, 0]); x.game_step(1 / 60);
+  const car = state().slice(8, 10); x.stream_update(car[0], car[1], 380); if (k % 60 !== 59) continue;
+  const a = state(); for (let n = 0; n < size; n++, at += 8) { worst = Math.max(worst, Math.abs(a[n] - cars.getFloat64(at - cars.byteOffset, true))); seen++; }
+}
+check('the rules give the same game', worst < .05 && seen === size * 10, `${size} numbers, largest difference ${worst.toExponential(1)}`);
 process.exit(failed ? 1 : 0);

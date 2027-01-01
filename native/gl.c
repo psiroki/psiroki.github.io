@@ -1,3 +1,7 @@
+/**
+ * @file
+ * Loads OpenGL ES, see gl.h.
+ */
 #include <string.h>
 #include <SDL.h>
 #include "gl.h"

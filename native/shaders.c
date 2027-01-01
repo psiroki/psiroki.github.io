@@ -1,10 +1,14 @@
-// The format is described at the top of web/shaders.glsl. The web does the same in shaders.js.
+/**
+ * @file
+ * Puts the shaders together, see shaders.h.
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "gl.h"
+#include "app.h"
 #include "shaders.h"
 
+/** web/shaders.glsl, embedded by cmake/embed.cmake. Ends with a 0. */
 extern const unsigned char shaders_glsl[];
 extern const unsigned shaders_glsl_size;
 const char *const program_names[PROGRAMS] = {
@@ -13,7 +17,7 @@ const char *const program_names[PROGRAMS] = {
 #undef X
 };
 
-// Finds "//#NAME" at the start of a line. Returns the text after that line and its length.
+/** Finds "//#NAME" at the start of a line. Returns the text after that line, and its length in size. */
 static const char *section(const char *name, size_t len, size_t *size) {
   for (const char *p = (const char *)shaders_glsl; (p = strstr(p, "\n//#")); ) {
     p += 4;

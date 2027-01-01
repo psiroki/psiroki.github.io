@@ -24,8 +24,8 @@ if(RG35XX)
   add_compile_options(-mcpu=cortex-a53)
 endif()
 
-set(CORE_SOURCES src/city.c src/grid.c src/sim.c)
-set(CORE_HEADERS src/base.h)
+set(CORE_SOURCES src/city.c src/grid.c src/sim.c src/game.c)
+set(CORE_HEADERS src/base.h src/core.h src/game.h src/maths.h)
 
 # ---------------------------------------------------------------- web
 # clang builds wasm by itself, so this needs no toolchain file and no second build directory.
@@ -56,7 +56,7 @@ if(SDL2_FOUND AND GLES3_INCLUDE)
   add_custom_command(OUTPUT ${SHADERS_C}
     COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/web/shaders.glsl -DOUT=${SHADERS_C} -DNAME=shaders_glsl -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
     DEPENDS web/shaders.glsl cmake/embed.cmake COMMENT "Embedding shaders.glsl" VERBATIM)
-  add_executable(nocturnia native/main.c native/world.c native/render.c native/models.c native/shaders.c native/gl.c ${SHADERS_C})
+  add_executable(nocturnia native/main.c native/tests.c native/world.c native/render.c native/models.c native/shaders.c native/gl.c ${SHADERS_C})
   target_include_directories(nocturnia PRIVATE native ${SDL2_INCLUDE_DIRS} ${GLES3_INCLUDE})
   # Older SDL packages only set variables, and some leave a space at the end that CMake rejects.
   if(TARGET SDL2::SDL2)
