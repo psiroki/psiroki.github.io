@@ -34,8 +34,6 @@ async function main() {
 
   // ---------------------------------------------------------------- HUD
   let zone = -1;
-  const A = ['Velvet', 'Cinder', 'Static', 'Lantern', 'Mercury', 'Hollow', 'Saffron', 'Cobalt', 'Widow', 'Paper', 'Obsidian', 'Tidal', 'Orchid', 'Iron', 'Vesper', 'Glass'];
-  const B = ['Quarter', 'Heights', 'Row', 'Basin', 'Terminal', 'Gardens', 'Ward', 'Exchange', 'Docks', 'Parade', 'Hollows', 'Mile', 'Junction', 'Arcades', 'Reach', 'Steps'];
   const map = $('map').getContext('2d'); let mapT = 0, hudT = 0;
   function drawMap() {
     const S = $('map').width, k = S / 420; map.setTransform(1, 0, 0, 1, 0, 0); map.clearRect(0, 0, S, S);
@@ -138,7 +136,7 @@ async function main() {
   function hud(dt) {
     if ((mapT += dt) > .06) { mapT = 0; drawMap(); }
     if ((hudT += dt) > .1) { hudT = 0; $('speed').textContent = Math.round(Math.abs(car.speed) * 3.6); $('stats').textContent = `${Math.round(fps)} fps · ${Math.round(R.q.scale * R.scale * 100)}%`;
-      if (game.zone !== zone) { zone = game.zone; toast(`${A[zone >> 4]} ${B[zone & 15]}`); } }
+      if (game.zone !== zone) { zone = game.zone; toast(game.zoneName()); } }
   }
 
   setQuality(QUALITY[params.get('quality')] ? params.get('quality') : QUALITY[store('quality')] ? store('quality') : 'medium');
