@@ -10,6 +10,8 @@ Building needs clang with the wasm32 target and `wasm-ld`. There are no other de
 - `http://localhost:8080` is the game. It picks a random city each time; the menu shows its number. Add `?seed=7` for a particular city, `?quality=low|medium|high|ultra`, `?x=…&z=…` to start elsewhere, and `?auto=0` to keep the resolution fixed.
 - `http://localhost:8080/map.html` is the street plan of a random city, or of the one in `?seed=7`. Drag to pan, scroll or pinch to zoom, and click or tap a spot to drive there.
 
+- `http://localhost:8080/?bench=1` is a benchmark of about 40 seconds that shows what holds a device back. Copy or share the results at the end.
+
 ## Controls
 
 The game follows whichever device you used last, and shows on-screen controls only for touch. The pause menu works with all of them.
@@ -31,9 +33,11 @@ The game follows whichever device you used last, and shows on-screen controls on
 | `web/js/main.js` | Streaming, camera, HUD, game loop |
 | `web/js/input.js` | Keyboard, gamepad, touch and tilt |
 | `web/js/menu.js` | Start and pause menu |
+| `web/js/bench.js` | The benchmark |
 | `test/shot.mjs` | Runs the game in headless Chrome for screenshots |
 | `test/controls.mjs` | Tests the controls and menu; the command is at the top |
 | `test/map.mjs` | Tests the street plan page; the command is at the top |
+| `test/bench.mjs` | Tests the benchmark and the box drawing; the command is at the top |
 
 `puddle()` exists twice, in `src/sim.c` and in the ground shader, so that the car slips exactly where the water is. Change both together.
 

@@ -26,6 +26,35 @@ Drive a car through an endless city where it is always night and always raining.
 ## Performance
 Target: 60 fps at 1080p on a mid-range GPU. The mirror pass is the main risk, so it gets its own resolution and draw-distance settings.
 
+The first version, measured while driving, as shown in the pause menu (January 2027):
+
+| Device | Quality | Resolution | Frame rate |
+|---|---|---|---|
+| Google Pixel 10a | Ultra | 100% | 60 fps |
+| iPad (9th generation) | Medium and Low, little difference | 50% | 50 fps |
+| Lenovo Tab M9 | Low | 50% | 20–24 fps |
+| Nokia T21 10.4" | Low | 50% | 15–20 fps |
+
+The last three were stuck at 50%, then the lowest the automatic resolution would go. `?bench=1` changes one thing at a time to show what holds a device back. Milliseconds per frame on that version's Low at 50%:
+
+| Change | Nokia T21 | Tab M9 | iPad |
+|---|---|---|---|
+| None | 122 | 72 | 31 |
+| Resolution 25% | 56 | 47 | 19 |
+| 2 lights per pixel instead of 8 | 101 | 66 | 27 |
+| Half-size canvas, same 3D resolution | 105 | 72 | 27 |
+| No mirror pass | 112 | 71 | 27 |
+| All six faces of every box | 120 | 78 | 30 |
+
+**Pixels are the limit, not geometry.** What follows from that:
+- **Low has cheaper pixels:** 3 lights instead of 8, 3 reflection samples instead of 9, no ripples, a shorter view and a canvas of at most one pixel per page pixel.
+- **These numbers are written into the shader source** for each quality, so nothing is checked while running. The light grid lists the strongest lights first, so Low keeps the ones that matter.
+- **Only trees and road paint use `discard`,** in shaders of their own. It can stop tablet chips from skipping pixels hidden behind walls.
+- **The automatic resolution goes down to 35%,** in bigger steps when a device is far too slow.
+- **Boxes draw only the three faces that can face the camera.** It nearly halves the vertices but made little difference on these devices.
+
+On the Nokia, the shader changes alone took the old Low at 50% from 122 to 69 ms. The new Low takes 35 ms at 50% and 28 ms at 35%, which ran at 31–45 and 58 fps. Real driving gives 42 fps at 35%, up from 15–20 at 50%. The other two haven't been measured again.
+
 ## Decisions
 - **Flat ground:** yes. It makes the reflections and physics above possible. Hills or flyovers would mean changing both.
 - **Handling:** arcade with weight: easy to drive, slides in the wet.
