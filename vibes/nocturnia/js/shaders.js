@@ -5,7 +5,7 @@ layout(std140) uniform Frame {
   mat4 uVP;
   vec4 uCam;      // x, z: camera modulo 512 m; y: camera height; w: time
   vec4 uGrid;     // xy: camera relative to the light grid origin
-  vec4 uHead;     // headlight position, w: strength
+  vec4 uHead;    // headlight position, w: strength
   vec4 uHeadDir;  // xyz, w: lightning
   vec4 uFog;      // rgb, w: density
   vec4 uView;     // x: view distance, y: 1 or -1 when mirrored, zw: target size
@@ -33,7 +33,7 @@ float pn(vec2 p, uint mask, uint seed) {
 }
 `;
 
-const LIGHT = `
+const light = ({ lights }) => `
 uniform usampler2D uCells; uniform sampler2D uLights;
 vec3 skyBase(vec3 d) {
   float h = max(d.y, 0.);
@@ -59,9 +59,9 @@ vec3 lit(vec3 p, vec3 n, vec3 v, float gloss, inout vec3 spec) {
   vec2 g = (p.xz + uGrid.xy) / 8.;
   if (all(greaterThan(g, vec2(0))) && all(lessThan(g, vec2(128)))) {
     uvec4 c = texelFetch(uCells, ivec2(g), 0);
-    for (int k = 0; k < 8; k++) {
+    for (int k = 0; k < ${lights}; k++) {          // strongest first
       uint id = (c[k >> 1] >> (16 * (k & 1))) & 65535u;
-      if (id == 65535u) continue;
+      if (id == 65535u) break;
       ivec2 t = ivec2(int(id & 511u) * 2, int(id >> 9));
       vec4 a = texelFetch(uLights, t, 0), b = texelFetch(uLights, t + ivec2(1, 0), 0);
       vec3 l = a.xyz - vec3(p.x + uGrid.x, p.y, p.z + uGrid.y);
@@ -91,7 +91,11 @@ out vec3 vP; out vec3 vL; flat out vec3 vN; flat out vec3 vS; flat out vec4 vC; 
 void main() {
   vK = ivec2(int(iA.w + .5), int(iB.w + .5)); vS = iB.xyz; vC = iC;
   vec3 a = aPos; vN = aNor;
-  if (vK.x == 12) {                             // roofs: the box narrows to a ridge along x (0) or z (1), or to a point (2)
+  if (dot(aNor, aNor) > 2.) {                   // the half box: each of its three faces moves to the side the camera is on
+    vN *= .5; vec3 cam = vec3(-uOff.x, uCam.y * uView.y, -uOff.z);
+    if (dot(cam - iA.xyz - .5 * iB.xyz, vN) < 0.) { a = mix(a, 1. - a, vN + vN.zxy); vN = -vN; }   // mirrored along the face too, to keep the winding
+  }
+  if (vK.x == 12) {                            // roofs: the box narrows to a ridge along x (0) or z (1), or to a point (2)
     bvec2 t = bvec2(iC.w > .5, iC.w < .5 || iC.w > 1.5);
     if (t.x) { a.x = mix(a.x, .5, a.y); if (abs(aNor.x) > .5) vN = normalize(vec3(aNor.x * vS.y, vS.x * .5, 0)); }
     if (t.y) { a.z = mix(a.z, .5, a.y); if (abs(aNor.z) > .5) vN = normalize(vec3(0, vS.z * .5, aNor.z * vS.y)); }
@@ -100,7 +104,20 @@ void main() {
   gl_Position = uVP * vec4(vP.x, vP.y * uView.y - uCam.y, vP.z, 1);
 }`;
 
-// Buildings, signs, lamps, trees and street furniture.
+// Trees have holes, made with discard. Tablet chips can't skip hidden pixels in a shader that
+// discards, so trees and road paint have their own shaders and everything solid stays fast.
+const TREE_FS = `
+in vec3 vP; in vec3 vL; flat in vec3 vN; flat in vec3 vS; flat in vec4 vC; flat in ivec2 vK;
+out vec4 o;
+void main() {
+  vec3 p = vP, v = normalize(vec3(-p.x, uCam.y - p.y, -p.z)), spec = vec3(0), q = vL * 2.2; uint s = uint(vK.y);
+  float f = pn(q.xz + q.y * .7, 255u, s) * .6 + pn(q.xy * 2. - q.z, 255u, s + 1u) * .4;
+  vec3 e = abs(vL / vS - .5) * 2.;
+  if (f < .30 + .45 * smoothstep(.5, 1.5, dot(e, e) - .6)) discard;
+  o = vec4(fogged(lit(p, normalize(vN + (f - .5)), v, 0., spec) * vec3(.05, .10, .05) * (.4 + f), p), 1);
+}`;
+
+// Buildings, signs, lamps and street furniture.
 const BOX_FS = `
 in vec3 vP; in vec3 vL; flat in vec3 vN; flat in vec3 vS; flat in vec4 vC; flat in ivec2 vK;
 out vec4 o;
@@ -267,12 +284,6 @@ void main() {
     float up = (slope ? .10 : .42) * exp(-p.y * .021) * (1. - max(n.y, 0.) * .6);
     c = (lit(p, n, v, 20., spec) + vec3(1., .80, .60) * up) * alb * (1. - hole * .85) + spec * (slope ? .35 : .08) + glow;
     if (slope) c += skyBase(reflect(-v, n)) * .5 * pow(1. - max(dot(n, v), 0.), 3.);
-  } else if (kind == 10) {
-    vec3 q = vL * 2.2; uint s = seed;
-    float f = pn(q.xz + q.y * .7, 255u, s) * .6 + pn(q.xy * 2. - q.z, 255u, s + 1u) * .4;
-    vec3 e = abs(vL / vS - .5) * 2.;
-    if (f < .30 + .45 * smoothstep(.5, 1.5, dot(e, e) - .6)) discard;
-    c = lit(p, normalize(n + (f - .5)), v, 0., spec) * vec3(.05, .10, .05) * (.4 + f);
   } else {
     vec3 alb = kind == 3 ? vec3(.04) : vec3(.07);
     c = lit(p, n, v, 20., spec) * alb + spec * .2;
@@ -284,8 +295,8 @@ void main() {
   o = vec4(fogged(c, p), 1);
 }`;
 
-// Road, pavement and markings, with the mirrored city lying on the water.
-const GROUND_FS = `
+// Road and pavement, or (paint) the markings, with the mirrored city lying on the water.
+const ground = ({ taps, ripples }, paint) => `
 in vec3 vP; in vec3 vL; flat in vec3 vN; flat in vec3 vS; flat in vec4 vC; flat in ivec2 vK;
 uniform sampler2D uMirror; uniform vec4 uAxes;   // camera right xz, forward xz
 out vec4 o;
@@ -315,27 +326,24 @@ void main() {
   float near = exp(-dist * .045), wet = puddle(w), paint = 0.;
   float grain = pn(w * 8., 4095u, 9u) * .5 + pn(w * 2., 1023u, 8u) * .5; grain = mix(.5, grain, exp(-dist * .03));
   vec3 alb = vec3(.040, .042, .048) * (.6 + .8 * grain) * (1. - .4 * wet); float rough = mix(.62, .05, wet);
-  if (kind == 7) {
+${paint ? `  if (kind == 7) {
     float W = abs(vC.w); bool alongX = vC.w > 0.;
     float a = alongX ? vL.x : vL.z, c = (alongX ? vL.z : vL.x) - W * .5, k = abs(c);
     if (W > 20.) paint = max(max(line(k - .2, .07, px), line(k - 13.4, .07, px)), line(k - 7., .07, px) * dash(a, 3., 9., .1 + px));
     else if (W > 11.) paint = max(line(c, .07, px) * dash(a, 2.5, 6., .1 + px), line(k - W * .5 + .5, .06, px));
-    if (paint < .01) discard;
-  } else if (kind == 8) {
-    float c = vC.w < .5 ? vL.z : vL.x; paint = dash(c, .5, 1.1, .05 + px);
-    if (paint < .01) discard;
-  } else if (kind == 5) {
+  } else { float c = vC.w < .5 ? vL.z : vL.x; paint = dash(c, .5, 1.1, .05 + px); }
+  if (paint < .01) discard;
+  alb = mix(alb, vec3(.42, .42, .40), .8 * smoothstep(.25, .55, grain)); rough += .1;` : `  if (kind == 5) {
     vec2 e = min(vL.xz, vS.xz - vL.xz); float d = min(e.x, e.y);
     vec2 t = abs(fract(w) - .5); float joint = smoothstep(.5 - .02 - px, .5, max(t.x, t.y)) * exp(-px * 6.);
     alb = vC.w > .5 && vC.w < 1.5 && d > 4. ? vec3(.022, .040, .020) * (.5 + grain) : vec3(.085, .083, .09) * (.65 + .6 * grain) * (1. - .5 * joint);
     if (d < .32) alb = vec3(.16);
     wet *= .55; rough = mix(.8, .25, wet);
-  }
-  if (kind == 7 || kind == 8) { alb = mix(alb, vec3(.42, .42, .40), .8 * smoothstep(.25, .55, grain)); rough += .1; }
+  }`}
   vec3 spec = vec3(0), c;
   if (n.y < .5) c = lit(p, n, v, 0., spec) * .14;
   else {
-    vec2 rip = ripples(w, uCam.w) * near * mix(.35, 1., wet);
+    vec2 rip = ${ripples ? 'ripples(w, uCam.w) * near * mix(.35, 1., wet)' : 'vec2(0)'};
     vec2 bump = vec2(pn(w * 3., 1535u & 1023u, 21u), pn(w * 3. + 40., 1023u, 22u)) - .5;
     vec2 nx = rip * .16 + bump * (1. - wet) * .10 * exp(-dist * .02);
     vec3 nn = normalize(vec3(nx.x, 1., nx.y));
@@ -344,8 +352,8 @@ void main() {
     vec2 uv = gl_FragCoord.xy / uView.zw + vec2(dot(nx, uAxes.xy), dot(nx, uAxes.zw)) * vec2(.35, .55);
     float smear = rough * .24, lod = 1. + rough * 4., jit = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) - .5;
     vec3 r = vec3(0); float ws = 0.;
-    for (int k = -4; k <= 4; k++) {
-      float t = (float(k) + jit) / 4.5, g = exp(-2.2 * t * t);
+    for (int k = -${taps}; k <= ${taps}; k++) {
+      float t = (float(k) + jit) / ${(taps + .5).toFixed(1)}, g = exp(-2.2 * t * t);
       r += g * textureLod(uMirror, clamp(uv + vec2(t * rough * .012, t * smear), vec2(.002), vec2(.998)), lod).rgb; ws += g;
     }
     float f = mix(.10, 1., pow(1. - max(dot(nn, v), 0.), 3.2));
@@ -356,7 +364,7 @@ void main() {
     q = abs(vec2(dot(q, d), dot(q, vec2(-d.y, d.x)))) - vec2(1.85, .62);
     float gap = length(max(q, 0.)); c *= 1. - uCar.z * exp(-gap * gap * 5.);
   }
-  o = vec4(fogged(c, p), kind == 7 || kind == 8 ? paint : 1.);
+  o = vec4(fogged(c, p), ${paint ? 'paint' : '1.'});
 }`;
 
 const CAR_VS = `
@@ -569,10 +577,13 @@ void main() {
   o = vec4(col * uQ.w, 1);
 }`;
 
-const L = HEAD + HASH + LIGHT;
-export const PROGRAMS = {
-  box: [HEAD + BOX_VS, L + BOX_FS], ground: [HEAD + BOX_VS, L + GROUND_FS], holo: [HEAD + BOX_VS, HEAD + HOLO_FS],
+// The sources for one quality level. Its numbers are written into the code rather than passed as
+// uniforms, so the graphics chip has nothing to check while running. q: lights per pixel (up to
+// 8), taps (reflection samples to each side), ripples.
+export const programs = q => { const L = HEAD + HASH + light(q); return {
+  box: [HEAD + BOX_VS, L + BOX_FS], tree: [HEAD + BOX_VS, L + TREE_FS],
+  ground: [HEAD + BOX_VS, L + ground(q, false)], paint: [HEAD + BOX_VS, L + ground(q, true)], holo: [HEAD + BOX_VS, HEAD + HOLO_FS],
   shadow: [HEAD + SHADOW_VS, HEAD + SHADOW_FS], car: [HEAD + CAR_VS, L + CAR_FS], halo: [HEAD + HALO_VS, HEAD + HALO_FS],
   rain: [L + RAIN_VS, HEAD + RAIN_FS], splash: [L + SPLASH_VS, HEAD + SPLASH_FS], puff: [L + PUFF_VS, HEAD + PUFF_FS],
   sky: [HEAD + SKY_VS, L + SKY_FS], down: [FULL_VS, DOWN_FS], up: [FULL_VS, UP_FS], final: [FULL_VS, FINAL_FS],
-};
+}; };

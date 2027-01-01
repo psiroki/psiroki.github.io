@@ -12,7 +12,7 @@ async function main() {
   const { x, city } = await loadCity(), R = new Renderer($('view')), sound = new Sound(), menu = new Menu($('menu'));
   const input = new Input({ view: $('view'), touch: $('touch'), wheel: $('wheel') }), body = document.body.dataset;
   // A different city every time, unless the address names one.
-  const seed = (Number(params.get('seed')) >>> 0) || 1 + Math.floor(Math.random() * 999999); x.set_seed(seed);
+  const seed = (Number(params.get('seed')) >>> 0) || (params.has('bench') ? 1 : 1 + Math.floor(Math.random() * 999999)); x.set_seed(seed);
   $('seed').textContent = seed; $('seed').href = `?seed=${seed}`;
   let auto = params.get('auto') !== '0';
   const setQuality = q => { R.setQuality(q); R.scale = 1; x.traffic_want(QUALITY[q].traffic); menu.show('quality', q); store('quality', q); refreshed = null; };
@@ -236,9 +236,9 @@ async function main() {
   function adapt(ms) {
     if (!auto || time < 3 || ms > 200 || document.hidden) return;
     if (times.push(ms) < 90) return;
-    const mid = times.sort((a, b) => a - b)[45], floor = .5 / R.q.scale; times = [];
+    const mid = times.sort((a, b) => a - b)[45], floor = .35 / R.q.scale; times = [];
     good = mid < 17.6 ? good + 1 : 0;
-    if (mid > 20 && R.scale > floor) { ceiling = R.scale; R.scale = Math.max(floor, R.scale * .9); R.dirty = true; }
+    if (mid > 20 && R.scale > floor) { ceiling = R.scale; R.scale = Math.max(floor, R.scale * (mid > 38 ? .7 : .9)); R.dirty = true; }   // far too slow: bigger steps
     else if (good > 6 && R.scale < ceiling * .95) { R.scale = Math.min(ceiling * .95, R.scale * 1.06); R.dirty = true; good = 0; }
   }
 
@@ -272,7 +272,14 @@ async function main() {
   goTo(Number(params.get('x') ?? 0), Number(params.get('z') ?? 0), params.has('x') ? 2 : 1);   // 2: a spot picked on the street plan
   // For tests and tinkering: advance and draw without the clock.
   window.nocturnia = { R, input, wallsBeside, get state() { return state; }, car, cam, x, goTo, step, draw, hud, setMode: m => { mode = m; }, setFly: f => { fly = f; }, stop: () => { running = false; }, set flash(v) { flash = v; }, hold: v => { auto = v; } };
-  let last = performance.now(), running = true; $('loading').remove(); menu.open(input.device !== 'touch');
+  let last = performance.now(), running = true; $('loading').remove();
+  if (params.has('bench')) {
+    state = body.state = 'bench'; input.onNav = input.onAction = () => {};
+    const { runBench } = await import('./bench.js');
+    window.nocturnia.bench = await runBench({ R, x, car, goTo, step, draw, seed, setFly: f => { fly = f; }, length: clamp(Number(params.get('bench')) || 1, .1, 5) });
+    return;
+  }
+  menu.open(input.device !== 'touch');
   const loop = now => {
     if (!running) return; const ms = now - last; last = now; const dt = clamp(ms / 1000, 0, .1); fps = lerp(fps, 1000 / Math.max(ms, 1), .05);
     requestAnimationFrame(loop); input.poll(dt);

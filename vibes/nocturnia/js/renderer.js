@@ -1,43 +1,33 @@
 // WebGL2 renderer. Each frame: mirrored city -> main scene (HDR, multisampled) -> bloom -> screen.
-import { PROGRAMS } from './shaders.js';
+import { programs } from './shaders.js';
 import { MODELS, WHEELS } from './models.js';
 
 const D = 240, INST = 48;
 // Instance kinds from city.c, grouped by how they are drawn.
-const GROUND = new Set([5, 7, 8]), SMALL = new Set([1, 3, 4]), HOLO = 9;
+const GROUND = new Set([5, 7, 8]), SMALL = new Set([1, 3, 4]), HOLO = 9, TREE = 10, ROOF = 12;
+// Vertex ranges in the box mesh. No more than three faces of a box can be seen, so most are
+// drawn as a half box that turns to the camera. From above, a pitched roof shows more.
+const HALF = [0, 18], FULL = [18, 36];
+// dpr caps the canvas pixels per page pixel; scale is the 3D resolution relative to the canvas.
+// lights, taps and ripples are compiled into the shaders, see programs() in shaders.js.
+const FINE = { dpr: 1.5, lights: 8, taps: 4, ripples: true };
 export const QUALITY = {
-  low:    { scale: .6, msaa: 0, mirror: .35, view: 480, rain: 3500, splash: 300, traffic: 30 },
-  medium: { scale: .8, msaa: 2, mirror: .5, view: 620, rain: 7000, splash: 700, traffic: 50 },
-  high:   { scale: 1, msaa: 4, mirror: .5, view: 760, rain: 12000, splash: 1200, traffic: 70 },
-  ultra:  { scale: 1, msaa: 4, mirror: 1, view: 960, rain: 20000, splash: 2000, traffic: 110 },
+  low:    { dpr: 1, lights: 3, taps: 1, ripples: false, scale: .6, msaa: 0, mirror: .35, view: 380, rain: 3500, splash: 300, traffic: 30 },
+  medium: { ...FINE, scale: .8, msaa: 2, mirror: .5, view: 620, rain: 7000, splash: 700, traffic: 50 },
+  high:   { ...FINE, scale: 1, msaa: 4, mirror: .5, view: 760, rain: 12000, splash: 1200, traffic: 70 },
+  ultra:  { ...FINE, scale: 1, msaa: 4, mirror: 1, view: 960, rain: 20000, splash: 2000, traffic: 110 },
 };
 
 export class Renderer {
+  // Switches for the benchmark and its test: draw all box faces, draw the mirror pass.
+  tune = { full: false, mirror: true };
   constructor(canvas) {
     const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('Nocturnia needs WebGL2, which this browser or graphics driver does not offer.');
     // Either one makes RGBA16F renderable; some phones only have the second.
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('Nocturnia needs floating-point render targets (EXT_color_buffer_float).');
     gl.getExtension('OES_texture_float_linear');
-    this.canvas = canvas; this.chunks = new Map(); this.scale = 1; this.setQuality('high');
-    this.prog = {};
-    // Start every compile first, then collect: drivers can work in parallel.
-    const pending = Object.entries(PROGRAMS).map(([name, [vs, fs]]) => {
-      const p = gl.createProgram();
-      const shaders = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => {
-        const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; });
-      gl.linkProgram(p); return [name, p, shaders];
-    });
-    for (const [name, p, shaders] of pending) {
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS))
-        throw new Error(`Shader "${name}": ${shaders.map(s => gl.getShaderInfoLog(s)).join('')}${gl.getProgramInfoLog(p)}`);
-      const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-      for (let k = 0; k < n; k++) { const i = gl.getActiveUniform(p, k); u[i.name] = gl.getUniformLocation(p, i.name); }
-      const b = gl.getUniformBlockIndex(p, 'Frame'); if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 0);
-      gl.useProgram(p);
-      for (const [s, unit] of [['uCells', 0], ['uLights', 1], ['uMirror', 2], ['uTex', 3], ['uTex2', 4]]) if (u[s]) gl.uniform1i(u[s], unit);
-      this.prog[name] = { p, u };
-    }
+    this.canvas = canvas; this.chunks = new Map(); this.scale = 1; this.built = new Map();   // the shaders come with setQuality()
     this.frame = new Float32Array(16 + 32);
     this.ubo = [0, 1].map(() => { const b = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, b); gl.bufferData(gl.UNIFORM_BUFFER, this.frame.byteLength, gl.DYNAMIC_DRAW); return b; });
 
@@ -72,14 +62,36 @@ export class Renderer {
     return { vao, buf, n: data ? data.length / 8 : 0 };
   }
 
-  setQuality(name) { this.q = QUALITY[name]; this.quality = name; this.dirty = true; }
+  setQuality(name, change) { this.q = { ...QUALITY[name], ...change }; this.quality = name; this.dirty = true; this.compile(); }
+  // Builds the shaders this quality needs. Those it shares with an earlier one are reused.
+  compile() {
+    const gl = this.gl, wanted = Object.entries(programs(this.q)).map(([name, [vs, fs]]) => ({ name, vs, fs, key: vs + fs }));
+    // Start every compile first, then collect: drivers can work in parallel.
+    const pending = wanted.filter(w => !this.built.has(w.key)).map(({ name, vs, fs, key }) => {
+      const p = gl.createProgram();
+      const shaders = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => {
+        const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; });
+      gl.linkProgram(p); return [name, p, shaders, key];
+    });
+    for (const [name, p, shaders, key] of pending) {
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+        throw new Error(`Shader "${name}": ${shaders.map(s => gl.getShaderInfoLog(s)).join('')}${gl.getProgramInfoLog(p)}`);
+      const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (let k = 0; k < n; k++) { const i = gl.getActiveUniform(p, k); u[i.name] = gl.getUniformLocation(p, i.name); }
+      const b = gl.getUniformBlockIndex(p, 'Frame'); if (b !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, b, 0);
+      gl.useProgram(p);
+      for (const [s, unit] of [['uCells', 0], ['uLights', 1], ['uMirror', 2], ['uTex', 3], ['uTex2', 4]]) if (u[s]) gl.uniform1i(u[s], unit);
+      this.built.set(key, { p, u });
+    }
+    this.prog = Object.fromEntries(wanted.map(w => [w.name, this.built.get(w.key)]));
+  }
 
   // ------------------------------------------------------------------ chunks
   addChunk(key, c) {
-    const groups = [[], [], [], []];        // solid, small, ground, holograms
+    const groups = [[], [], [], [], [], []];   // solid, small, ground, holograms, roofs, trees
     for (let k = 0; k < c.inst.length; k += 12) {
       const kind = c.inst[k + 3];
-      groups[kind === HOLO ? 3 : GROUND.has(kind) ? 2 : SMALL.has(kind) ? 1 : 0].push(k);
+      groups[kind === TREE ? 5 : kind === ROOF ? 4 : kind === HOLO ? 3 : GROUND.has(kind) ? 2 : SMALL.has(kind) ? 1 : 0].push(k);
     }
     // Pavements first, then the markings that blend over the road.
     groups[2].sort((a, b) => c.inst[a + 3] - c.inst[b + 3]);
@@ -118,10 +130,11 @@ export class Renderer {
     const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER); if (st !== gl.FRAMEBUFFER_COMPLETE) throw new Error(`Render target failed: 0x${st.toString(16)}`);
     return t;
   }
+  canvasSize() { const c = this.canvas, d = Math.min(devicePixelRatio || 1, this.q.dpr); return [c.clientWidth, c.clientHeight].map(v => Math.max(2, Math.round(v * d))); }
   // Whether the last drawn frame no longer fits the page or the settings.
-  stale() { const c = this.canvas, d = Math.min(devicePixelRatio || 1, 1.5); return this.dirty || c.width !== Math.max(2, Math.round(c.clientWidth * d)) || c.height !== Math.max(2, Math.round(c.clientHeight * d)); }
+  stale() { const [w, h] = this.canvasSize(); return this.dirty || this.canvas.width !== w || this.canvas.height !== h; }
   resize() {
-    const gl = this.gl, dpr = Math.min(devicePixelRatio || 1, 1.5), cw = Math.max(2, Math.round(this.canvas.clientWidth * dpr)), ch = Math.max(2, Math.round(this.canvas.clientHeight * dpr));
+    const gl = this.gl, [cw, ch] = this.canvasSize();
     if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; this.dirty = true; }
     if (!this.dirty) return;
     this.dirty = false;
@@ -177,7 +190,7 @@ export class Renderer {
     // 1. The city upside down, for the wet ground to reflect.
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo[1]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.mirror.fb); gl.viewport(0, 0, this.mirror.w, this.mirror.h);
-    this.scene(vis, s, inv, axes, true);
+    if (this.tune.mirror) this.scene(vis, s, inv, axes, true); else gl.clear(gl.COLOR_BUFFER_BIT);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.mirror.tex); gl.generateMipmap(gl.TEXTURE_2D);
 
     // 2. The scene itself.
@@ -207,7 +220,7 @@ export class Renderer {
     const gl = this.gl; let count = 0; for (let k = g; k < g + n; k++) count += c.count[k]; if (!count) return;
     gl.bindVertexArray(c.box.vao); gl.uniform3f(p.u.uOff, x, 0, z);
     gl.bindBuffer(gl.ARRAY_BUFFER, c.box.buf); for (let k = 0; k < 3; k++) gl.vertexAttribPointer(2 + k, 4, gl.FLOAT, false, INST, c.start[g] * INST + k * 16);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, count);
+    gl.drawArraysInstanced(gl.TRIANGLES, ...(g === 4 || this.tune.full ? FULL : HALF), count);
   }
 
   scene(vis, s, inv, axes, mirror) {
@@ -233,17 +246,18 @@ export class Renderer {
     }
 
     p = this.use('box');
-    for (const v of vis) this.boxes(p, v, 0, v.dist < (mirror ? 160 : 380) ? 2 : 1);
+    for (const v of vis) { this.boxes(p, v, 0, v.dist < (mirror ? 160 : 380) ? 2 : 1); this.boxes(p, v, 4); }
+    p = this.use('tree'); for (const v of vis) this.boxes(p, v, 5);
 
     if (!mirror) {
       p = this.use('ground'); gl.uniform4fv(p.u.uAxes, axes);
       for (const v of vis) { const c = v.c; if (v.dist < 600) this.slabs(p, v); }
       gl.bindVertexArray(this.plane.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.plane.buf);
       const R = this.q.view; gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-R, -1, -R, 20, 2 * R, 1, 2 * R, 0, 0, 0, 0, 0]), gl.DYNAMIC_DRAW);
-      gl.uniform3f(p.u.uOff, 0, 0, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, 1);
+      gl.uniform3f(p.u.uOff, 0, 0, 0); gl.drawArraysInstanced(gl.TRIANGLES, ...HALF, 1);
       // Road paint blends over the asphalt.
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -8);
-      for (const v of vis) if (v.dist < 260) this.marks(p, v);
+      p = this.use('paint'); gl.uniform4fv(p.u.uAxes, axes); for (const v of vis) if (v.dist < 260) this.marks(p, v);
       if (this.shadows.n) { this.use('shadow'); gl.disable(gl.CULL_FACE); gl.bindVertexArray(this.shadows.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.shadows.n); gl.enable(gl.CULL_FACE); }
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.BLEND); gl.depthMask(true);
     }
@@ -271,7 +285,7 @@ export class Renderer {
     if (n <= 0) return; const gl = this.gl, at = (c.start[2] + from) * INST;
     gl.bindVertexArray(c.box.vao); gl.uniform3f(p.u.uOff, x, 0, z); gl.bindBuffer(gl.ARRAY_BUFFER, c.box.buf);
     for (let k = 0; k < 3; k++) gl.vertexAttribPointer(2 + k, 4, gl.FLOAT, false, INST, at + k * 16);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
+    gl.drawArraysInstanced(gl.TRIANGLES, ...(this.tune.full ? FULL : HALF), n);
   }
 }
 
@@ -290,10 +304,11 @@ function inView(m, x0, y0, z0, x1, y1, z1) {
   return true;
 }
 function cube() {
-  const v = [];
-  for (let ax = 0; ax < 3; ax++) for (const s of [0, 1]) {
+  const v = [], face = (ax, s, len) => {
     const u = (ax + 1) % 3, w = (ax + 2) % 3, q = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
-    for (const [a, b] of s ? q : q.map(([a, b]) => [b, a])) { const p = [0, 0, 0], n = [0, 0, 0]; p[ax] = s; p[u] = a; p[w] = b; n[ax] = s ? 1 : -1; v.push(...p, ...n); }
-  }
+    for (const [a, b] of s ? q : q.map(([a, b]) => [b, a])) { const p = [0, 0, 0], n = [0, 0, 0]; p[ax] = s; p[u] = a; p[w] = b; n[ax] = s ? len : -len; v.push(...p, ...n); }
+  };
+  for (let ax = 0; ax < 3; ax++) face(ax, 1, 2);        // HALF: a normal of length 2 tells the shader to turn the face
+  for (let ax = 0; ax < 3; ax++) for (const s of [0, 1]) face(ax, s, 1);
   return new Float32Array(v);
 }
