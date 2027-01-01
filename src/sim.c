@@ -20,28 +20,30 @@ typedef struct { int axis; double c, lo, hi, w; } Road;
 #define MAX_C 12000
 #define MAX_B 1200
 #define MAX_R 6000
-static Box cols[MAX_C], blocks[MAX_B];
-static Road roads[MAX_R];
-static int nCols, nBlocks, nRoads;
+/** Two sets, so that the car and traffic keep the old streets until all the new ones are in. */
+typedef struct { Box cols[MAX_C], blocks[MAX_B]; Road roads[MAX_R]; int nCols, nBlocks, nRoads; } Streets;
+static Streets sets[2], *live = &sets[0], *fill = &sets[0];
 
-EXPORT(sim_clear) void sim_clear(void) { nCols = nBlocks = nRoads = 0; }
+EXPORT(sim_clear) void sim_clear(void) { fill = live; fill->nCols = fill->nBlocks = fill->nRoads = 0; }
+void sim_begin(void) { fill = live == sets ? sets + 1 : sets; fill->nCols = fill->nBlocks = fill->nRoads = 0; }
+void sim_commit(void) { live = fill; }
 // Roads are needed wherever traffic drives; colliders only near the player.
 EXPORT(sim_add_chunk) void sim_add_chunk(int i, int j, int near) {
   gen_chunk(i, j);
   double ox = (double)i * D, oz = (double)j * D;
   grid_add(light_ptr(), light_count(), ox, oz);
   float *p = road_ptr();
-  for (int k = road_count(); k-- && nRoads < MAX_R; p += 5) {
+  for (int k = road_count(); k-- && fill->nRoads < MAX_R; p += 5) {
     double a = p[0] == 0 ? ox : oz, c = p[0] == 0 ? oz : ox;
-    roads[nRoads++] = (Road){(int)p[0], p[1] + c, p[2] + a, p[3] + a, p[4]};
+    fill->roads[fill->nRoads++] = (Road){(int)p[0], p[1] + c, p[2] + a, p[3] + a, p[4]};
   }
   if (!near) return;
   p = col_ptr();
-  for (int k = col_count(); k-- && nCols < MAX_C; p += 4)
-    cols[nCols++] = (Box){p[0] + ox, p[1] + oz, p[2] + ox, p[3] + oz};
+  for (int k = col_count(); k-- && fill->nCols < MAX_C; p += 4)
+    fill->cols[fill->nCols++] = (Box){p[0] + ox, p[1] + oz, p[2] + ox, p[3] + oz};
   p = block_ptr();
-  for (int k = block_count(); k-- && nBlocks < MAX_B; p += 5)
-    blocks[nBlocks++] = (Box){p[0] + ox, p[1] + oz, p[2] + ox, p[3] + oz};
+  for (int k = block_count(); k-- && fill->nBlocks < MAX_B; p += 5)
+    fill->blocks[fill->nBlocks++] = (Box){p[0] + ox, p[1] + oz, p[2] + ox, p[3] + oz};
 }
 
 // ---------------------------------------------------------------- puddles
@@ -124,8 +126,8 @@ static double bounce(Body *a, Body *b, double nx, double nz, double px, double p
 /** Pushes a out of every building it touches. Returns the hardest closing speed, 0 for none. */
 static double hitWorld(Body *a) {
   double hit = 0, r = a->hl + a->hw;
-  for (int k = 0; k < nCols; k++) {
-    Box *c = &cols[k];
+  for (int k = 0; k < live->nCols; k++) {
+    Box *c = &live->cols[k];
     if (a->x + r < c->x0 || a->x - r > c->x1 || a->z + r < c->z0 || a->z - r > c->z1) continue;
     double nx, nz, px, pz;
     double pen = overlap(a, (c->x0 + c->x1) / 2, (c->z0 + c->z1) / 2, 0,
@@ -178,8 +180,8 @@ static int isRight(const Agent *a) { return (a->r.axis == 0) == (a->dir == a->nd
 static void plan(Agent *a) {
   a->next = 0;
   double n = 0;
-  for (int k = 0; k < nRoads; k++) {
-    Road *q = &roads[k];
+  for (int k = 0; k < live->nRoads; k++) {
+    Road *q = &live->roads[k];
     if (q->axis == a->r.axis) {                       // the same avenue, continued
       if (absd(q->c - a->r.c) > .5 || q->w != a->r.w) continue;
       double end = endOf(a), start = a->dir > 0 ? q->lo : q->hi;
@@ -211,9 +213,9 @@ static void place(Agent *a) {
 /** Starts a on a random road, minR to maxR metres from the player. May find no room; try again later. */
 static void spawn(Agent *a, const Body *me, double minR, double maxR) {
   a->on = 0;
-  if (!nRoads) return;
+  if (!live->nRoads) return;
   for (int tries = 0; tries < 12; tries++) {
-    Road *r = &roads[rngu(&tr) % nRoads];
+    Road *r = &live->roads[rngu(&tr) % live->nRoads];
     if (r->hi - r->lo < 60 || (r->w < 10 && rng(&tr) < .7)) continue;
     *a = (Agent){0};
     a->r = *r; a->dir = rng(&tr) < .5 ? 1 : -1;
@@ -306,8 +308,8 @@ EXPORT(car_ptr) double *car_ptr(void) { return carOut; }
 
 /** How high the ground is at (x, z): pavements are a little above the road. */
 static double kerbAt(double x, double z) {
-  for (int k = 0; k < nBlocks; k++)
-    if (x > blocks[k].x0 && x < blocks[k].x1 && z > blocks[k].z0 && z < blocks[k].z1) return .14;
+  const Box *b = live->blocks;
+  for (int k = live->nBlocks; k--; b++) if (x > b->x0 && x < b->x1 && z > b->z0 && z < b->z1) return .14;
   return 0;
 }
 
@@ -415,8 +417,8 @@ EXPORT(car_place) void car_place(double x, double z, double h) {
  */
 EXPORT(car_reset) void car_reset(double x, double z, int fresh) {
   double best = 1e30, bs = 0; Road *r = 0;
-  for (int k = 0; k < nRoads; k++) {
-    Road *q = &roads[k];
+  for (int k = 0; k < live->nRoads; k++) {
+    Road *q = &live->roads[k];
     double a = q->axis == 0 ? x : z, c = q->axis == 0 ? z : x;
     if (q->hi - q->lo < (fresh == 2 ? 50 : 80) || (q->w < 11 && fresh != 2)) continue;
     double m = fresh == 2 ? 18 : 30;     // stay clear of the junctions at the ends
@@ -456,7 +458,7 @@ EXPORT(sim_step) void sim_step(double dt, double gas, double brake, double st, d
       !a->on ? 0 : a->b.hl > 2.5 ? 2 : 1, a->id & 0xffffff, a->knocked, !signal ? 0 : isRight(a) ? 1 : -1};
     for (int n = 0; n < T_OUT; n++) tout[k * T_OUT + n] = v[n];
   }
-  if (nWant && nRoads) warm = 1;
+  if (nWant && live->nRoads) warm = 1;
   double c = cos_(me.h), s = sin_(me.h);
   double v[C_OUT] = {me.x + me.vx * acc0, me.z + me.vz * acc0, me.h + me.w * acc0, me.vx, me.vz, me.w,
     steer, roll, pitch, heave, spin, slip, wet, impact,

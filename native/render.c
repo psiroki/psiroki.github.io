@@ -285,7 +285,7 @@ void render_keep_chunks(const int *list, int n) {
 void render_grid(double ox, double oz) {
   gx = ox; gz = oz; gl.ActiveTexture(GL_TEXTURE0);
   gl.BindTexture(GL_TEXTURE_2D, cells); gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 128, 128, GL_RGBA_INTEGER, GL_UNSIGNED_INT, grid_cells());
-  gl.BindTexture(GL_TEXTURE_2D, light_data); gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1024, 32, GL_RGBA, GL_FLOAT, grid_lights());
+  gl.BindTexture(GL_TEXTURE_2D, light_data); gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1024, grid_count() * 2 / 1024 + 1 > 32 ? 32 : grid_count() * 2 / 1024 + 1, GL_RGBA, GL_FLOAT, grid_lights());
 }
 
 void render_init(void) {

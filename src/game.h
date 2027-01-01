@@ -107,13 +107,23 @@ void game_land(void);
 void stream_reset(void);
 /**
  * Loads the simulation's streets and the light grid around (x, z), if that is far enough from
- * the last time.
+ * the last time. The work is spread over several frames, except after stream_reset() or a jump:
+ * call it in a loop every frame, until it returns 0.
  * @param view how far chunks are needed, in metres
+ * @param all 1 to finish a load at once
+ * @return n > 0: chunk number n - 1 of stream_chunks() has just been generated, and city.c still
+ *   holds it, so the renderer can take it. -1: everything is in, so drop the chunks that aren't
+ *   listed and take over the light grid. 0: nothing more to do in this frame.
+ */
+int stream_next(double x, double z, double view, int all);
+/**
+ * Does all of stream_next() at once, for when nothing is drawn.
  * @return the number of chunks that should now be loaded, or 0 if nothing has changed
  */
 int stream_update(double x, double z, double view);
 /** The chunks that should be loaded: i, j for each. */
 int *stream_chunks(void);
+int stream_count(void);
 /** The corner of the light grid: x, z. */
 double *stream_origin(void);
 

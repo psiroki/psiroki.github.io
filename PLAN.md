@@ -84,6 +84,8 @@ The native version's speed test, on muOS. "Plain" shading (`PLAIN` in `shaders.g
 
 - **The final pass counts the most,** because it always runs at the screen's full resolution.
 - **Target: a steady 30 fps,** with plain shading and the savings: 50–60% resolution on the RG35XXSP, about 35% on the Brick.
+- **Sharp pixels and 4x antialiasing beat plain shading.** With the final pass at the small size too, about 30 fps is possible with Medium at 213x160 on the RG35XXSP and with High at 204x153 on the Brick.
+- **Loading streets stuttered:** about 44 ms, once a second at speed, nearly 80% of it sorting lights into the grid. The sorting is now twice as fast, and a load is spread over about 12 frames. Until it is complete, the car, traffic and lights use the old streets.
 
 **Invalid pixels.** At the edge of a distant wall, a pixel can be evaluated metres outside it. Formulas that grow there, or `pow` with a base just below 0, give invalid numbers, and bloom spreads them over the screen. It showed as dots on the web with antialiasing, and as flashes on the Brick even without. The shaders now guard against both. `nocturnia --shot check --window 512x384` looks for such pixels.
 

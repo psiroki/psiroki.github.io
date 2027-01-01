@@ -37,26 +37,51 @@ EXPORT(game_shuffle) void game_shuffle(uint32_t seed) { dice = (Rng){seed, 0}; }
 
 // ---------------------------------------------------------------- streaming
 #define MAX_CHUNKS 256
-static int chunks[MAX_CHUNKS * 2], stale = 1;
+/** The car can hit things in chunks that were this close when loading began, in metres. */
+#define NEAR 90
+static int chunks[MAX_CHUNKS * 2], near_car[MAX_CHUNKS], stale = 1;
 static double loaded_at[2], origin[2];
 EXPORT(stream_chunks) int *stream_chunks(void) { return chunks; }
 EXPORT(stream_origin) double *stream_origin(void) { return origin; }
 EXPORT(stream_reset) void stream_reset(void) { stale = 1; }
 
-EXPORT(stream_update) int stream_update(double x, double z, double view) {
-  if (!stale && len(x - loaded_at[0], z - loaded_at[1]) < 40) return 0;
-  stale = 0; loaded_at[0] = x; loaded_at[1] = z;
+/** How many frames a load is spread over. */
+#define STREAM_FRAMES 12
+/** The load in progress: the next chunk, or -1 if there is none; chunks per frame, and left in this one. */
+static int at = -1, count, share, left;
+
+/** Decides which chunks are needed around (x, z), and starts loading them. */
+static void stream_start(double x, double z, double view) {
+  loaded_at[0] = x; loaded_at[1] = z; at = count = 0;
   origin[0] = fl(x / 8) * 8 - 512; origin[1] = fl(z / 8) * 8 - 512;
-  int ci = (int)fl(x / D), cj = (int)fl(z / D), n = (int)-fl(-view / D) + 1, count = 0;
-  sim_clear(); grid_begin(origin[0], origin[1]);
+  int ci = (int)fl(x / D), cj = (int)fl(z / D), n = (int)-fl(-view / D) + 1;
+  sim_begin(); grid_begin(origin[0], origin[1]);
   for (int j = cj - n; j <= cj + n; j++) for (int i = ci - n; i <= ci + n; i++) {
     // Shifted boundaries reach up to 0.26 D past the grid square; allow 0.3 D.
     double dx = maxd(maxd((i - .3) * D - x, x - (i + 1.3) * D), 0), dz = maxd(maxd((j - .3) * D - z, z - (j + 1.3) * D), 0);
     if (len(dx, dz) > view || count == MAX_CHUNKS) continue;
+    near_car[count] = dx < NEAR && dz < NEAR;
     chunks[count * 2] = i; chunks[count * 2 + 1] = j; count++;
-    sim_add_chunk(i, j, dx < 90 && dz < 90);
   }
-  return count;
+}
+EXPORT(stream_count) int stream_count(void) { return count; }
+EXPORT(stream_next) int stream_next(double x, double z, double view, int all) {
+  double moved = len(x - loaded_at[0], z - loaded_at[1]);
+  int jumped = stale || moved > NEAR;
+  if (jumped || (at < 0 && moved >= 30)) {
+    stream_start(x, z, view); stale = 0;
+    // After a jump there is nothing around the car yet, so it can't wait.
+    left = share = jumped ? count : (count + STREAM_FRAMES - 1) / STREAM_FRAMES;
+  }
+  if (at < 0) return 0;
+  if (at == count) { at = -1; sim_commit(); return -1; }
+  if (!all && !left) { left = share; return 0; }
+  left--; sim_add_chunk(chunks[at * 2], chunks[at * 2 + 1], near_car[at]);
+  return ++at;
+}
+EXPORT(stream_update) int stream_update(double x, double z, double view) {
+  int got; while ((got = stream_next(x, z, view, 1)) > 0) {}
+  return got ? count : 0;
 }
 
 // ---------------------------------------------------------------- walls near the car

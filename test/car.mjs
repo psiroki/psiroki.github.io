@@ -92,6 +92,17 @@ for (const [oi, oj] of [[0, 0], [20_000_000, -20_000_000]]) {
   check(`traffic stays on the road, at ${oi}`, total > 0 && off / total < .002 && !nan, `${total} samples: ${pc(off)} off, ${pc(moving)} moving, ${pc(turning)} turning`);
   check(`traffic flows, at ${oi}`, moving / total > .6);
 }
+// Streets load over several frames, without a big share in any, and end up the same as all at once.
+{
+  const lights = () => new Uint16Array(x.memory.buffer, x.grid_cells(), 128 * 128 * 8).slice();
+  x.stream_reset(); const all = x.stream_update(0, 0, 620); let frames = 0, most = 0, done = 0;
+  while (!done && frames < 100) { let n = 0, got; while ((got = x.stream_next(35, 0, 620, 0))) got < 0 ? done = 1 : n++; frames++; most = Math.max(most, n); }
+  const spread = lights(); x.stream_reset(); const count = x.stream_update(35, 0, 620);
+  check('streets load bit by bit', all > 30 && done && frames >= 9 && frames <= 13 && most <= Math.ceil(count / 12), `${count} chunks in ${frames} frames, at most ${most} in one`);
+  check('and give the same lights', lights().every((v, k) => v === spread[k]));
+  let n = 0, got; while ((got = x.stream_next(5000, 0, 620, 0))) n += got > 0;
+  check('after a jump they load at once', n === x.stream_count() && n > 30, `${n} chunks`);
+}
 const t0 = performance.now(); run(10, 1, 0, 0, 0);
 console.log(`     ${((performance.now() - t0) / 600).toFixed(3)} ms per frame`);
 process.exit(failed ? 1 : 0);

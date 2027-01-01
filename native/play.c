@@ -46,7 +46,7 @@ static struct { double sum[PARTS], worst[PARTS]; int frames, slow, loads; double
 static void count(double total, const double *part, int streets) {
   for (int k = 0; k < PARTS; k++) { stats.sum[k] += part[k]; stats.worst[k] = fmax(stats.worst[k], part[k]); }
   if (stats.frames < MAX_TIMES) stats.ms[stats.frames] = total * 1000;
-  stats.frames++; if (streets) { stats.loads++; stats.loading += part[T_STREETS]; }
+  stats.frames++; stats.loads += streets; stats.loading += part[T_STREETS];
   if (total < 1.7 / settings.fps) return;
   if (stats.slow++ < 60) say("slow frame at %.1f s: %.0f ms = rules %.1f, streets %.1f, drawing %.1f, waiting %.1f\n", game_state()->time, total * 1000, part[0] * 1000, part[1] * 1000, part[2] * 1000, part[3] * 1000);
 }
@@ -62,7 +62,7 @@ static void summary(void) {
   say("\n%d frames driven, goal %d fps\n", stats.frames, settings.fps); say_picture("Finally");
   say("Frame: median %.1f ms, 95%% within %.1f, 99%% within %.1f, slowest %.1f; %d slow ones\n", stats.ms[n / 2], stats.ms[n * 95 / 100], stats.ms[n * 99 / 100], stats.ms[n - 1], stats.slow);
   for (int k = 0; k < PARTS; k++) say("  %-8s %6.2f ms on average, %6.1f at most\n", PART[k], stats.sum[k] / stats.frames * 1000, stats.worst[k] * 1000);
-  if (stats.loads) say("  Streets were loaded %d times, %.1f ms each\n", stats.loads, stats.loading / stats.loads * 1000);
+  if (stats.loads) say("  Streets were loaded %d times, %.1f ms each over several frames\n", stats.loads, stats.loading / stats.loads * 1000);
 }
 
 // ---------------------------------------------------------------- settings

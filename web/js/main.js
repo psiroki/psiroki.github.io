@@ -21,16 +21,24 @@ async function main() {
   const setQuality = q => { R.setQuality(q); R.scale = 1; x.game_want(QUALITY[q].traffic); menu.show('quality', q); store('quality', q); x.stream_reset(); x.adapt_reset(); };
 
   // ---------------------------------------------------------------- streaming
-  function refresh(px, pz) {
-    const n = x.stream_update(px, pz, R.q.view); if (!n) return;
-    const list = new Int32Array(x.memory.buffer, x.stream_chunks(), n * 2).slice(), keep = new Set();
-    for (let k = 0; k < n * 2; k += 2) { const key = `${list[k]},${list[k + 1]}`; keep.add(key); if (!R.chunks.has(key)) R.addChunk(key, city.chunk(list[k], list[k + 1])); }
+  // Spread over several frames, unless all is 1 or after a jump. See stream_next() in game.h.
+  function refresh(px, pz, all = 0) {
+    for (let got; (got = x.stream_next(px, pz, R.q.view, all)); ) {
+      const list = new Int32Array(x.memory.buffer, x.stream_chunks(), x.stream_count() * 2);
+      if (got < 0) { loaded(list); continue; }
+      const i = list[got * 2 - 2], j = list[got * 2 - 1], key = `${i},${j}`;
+      if (!R.chunks.has(key)) R.addChunk(key, city.current(i, j));
+    }
+  }
+  // Every chunk in the list is there: drop the others and take over the lights.
+  function loaded(list) {
+    const keep = new Set(); for (let k = 0; k < list.length; k += 2) keep.add(`${list[k]},${list[k + 1]}`);
     for (const key of [...R.chunks.keys()]) if (!keep.has(key)) R.removeChunk(key);
     const [ox, oz] = new Float64Array(x.memory.buffer, x.stream_origin(), 2);
     R.setGrid(ox, oz, new Uint32Array(x.memory.buffer, x.grid_cells(), 128 * 128 * 4), new Float32Array(x.memory.buffer, x.grid_lights(), 16384 * 8));
   }
   // fresh: 0 keep the heading, 1 prefer an avenue, 2 the nearest street
-  const goTo = (px, pz, fresh = 1) => { x.stream_reset(); refresh(px, pz); game.go(px, pz, fresh); refresh(car.x, car.z); zone = -1; };
+  const goTo = (px, pz, fresh = 1) => { x.stream_reset(); refresh(px, pz, 1); game.go(px, pz, fresh); refresh(car.x, car.z, 1); zone = -1; };
 
   // ---------------------------------------------------------------- HUD
   let zone = -1;

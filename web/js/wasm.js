@@ -8,8 +8,9 @@ export async function loadCity(source) {
   const x = await loadWasm(source);
   const copy = (ptr, n) => new Float32Array(x.memory.buffer, ptr, n).slice();
   return { x, city: {
-    chunk(i, j) {
-      x.gen_chunk(i, j);
+    chunk(i, j) { x.gen_chunk(i, j); return this.current(i, j); },
+    // Chunk (i, j) if it is the last one generated.
+    current(i, j) {
       return {
         i, j, maxH: x.max_height(),
         inst: copy(x.inst_ptr(), x.inst_count() * 12),

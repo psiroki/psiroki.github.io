@@ -46,13 +46,18 @@ void grid_begin(double x, double z);
 uint16_t *grid_cells(void);
 /** The lights, 8 floats each as in light_ptr(), up to 16384. Positions are relative to the corner. */
 float *grid_lights(void);
+int grid_count(void);
 /** @} */
 
 /** @name sim.c
  * The player's car and traffic. Forward is (cos h, sin h) in (x, z), and a larger h is further right. @{ */
 
-/** Forgets all streets. */
+/** Forgets all streets. What sim_add_chunk() adds next can be used at once. */
 void sim_clear(void);
+/** Starts a second set of streets. The car and traffic keep the current ones until sim_commit(). */
+void sim_begin(void);
+/** Switches to the set started with sim_begin(). */
+void sim_commit(void);
 /** Adds the streets and lights of a chunk, and if near is 1 also what the car can hit. */
 void sim_add_chunk(int i, int j, int near);
 /**
