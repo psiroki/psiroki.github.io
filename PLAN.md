@@ -51,7 +51,7 @@ The last three were stuck at 50%, then the lowest the automatic resolution would
 - **These numbers are written into the shader source** for each quality, so nothing is checked while running. The light grid lists the strongest lights first, so Low keeps the ones that matter.
 - **Only trees and road paint use `discard`,** in shaders of their own. It can stop tablet chips from skipping pixels hidden behind walls.
 - **The automatic resolution goes down to 35%,** in bigger steps when a device is far too slow.
-- **The game starts on Medium and switches to Low by itself** if Medium would have to go below 50%, unless the player picked a quality.
+- **The game starts on Medium and switches to Low by itself** if Medium runs below about 26 fps or would have to go below 50%, unless the player picked a quality.
 - **Boxes draw only the three faces that can face the camera.** It nearly halves the vertices but made little difference on these devices.
 
 The result, measured again with the benchmark:

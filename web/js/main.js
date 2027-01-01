@@ -231,18 +231,18 @@ async function main() {
   }
 
   // ---------------------------------------------------------------- resolution follows the frame rate
-  // Judged on the median of 90 frames, so a single hitch never lowers the resolution.
-  // picked: the player chose the quality. If not, a device that would need Medium at less than
-  // 50% gets Low instead, which is both sharper and faster there.
+  // Judged on the median of 90 frames or 2 seconds, so a single hitch never lowers the resolution.
+  // picked: the player chose the quality. If not, a device that is far too slow for Medium, or
+  // would need it at less than 50%, gets Low instead, which is both sharper and faster there.
   let times = [], good = 0, ceiling = 1, picked = params.has('quality') || !!store('picked');
   function adapt(ms) {
-    if (!auto || time < 3 || ms > 200 || document.hidden) return;
-    if (times.push(ms) < 90) return;
-    const mid = times.sort((a, b) => a - b)[45], floor = .35 / R.q.scale; times = [];
+    if (!auto || time < 3 || ms > 1000 || document.hidden) return;
+    times.push(ms); if (times.length < 90 && (times.length < 9 || times.reduce((a, b) => a + b) < 2000)) return;
+    const mid = times.sort((a, b) => a - b)[times.length >> 1], floor = .35 / R.q.scale; times = [];
     good = mid < 17.6 ? good + 1 : 0;
     if (mid > 20 && R.scale > floor) {
       const next = Math.max(floor, R.scale * (mid > 38 ? .7 : .9));       // far too slow: bigger steps
-      if (!picked && R.quality === 'medium' && next * R.q.scale < .5) return setQuality('low');
+      if (!picked && R.quality === 'medium' && (mid > 38 || next * R.q.scale < .5)) return setQuality('low');
       ceiling = R.scale; R.scale = next; R.dirty = true;
     }
     else if (good > 6 && R.scale < ceiling * .95) { R.scale = Math.min(ceiling * .95, R.scale * 1.06); R.dirty = true; good = 0; }

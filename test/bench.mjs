@@ -29,6 +29,10 @@ export default async ({ ev, shot, sleep, S }) => {
   await start({}); let d = await drive(16.7, 8); check('a fast device stays on Medium', d.startsWith('medium'), d);
   await start({}); d = await drive(66, 2); check('a slow device gets Low', d.startsWith('low'), d);
   check('and starts with it next time', await ev(`localStorage.getItem('nocturnia.quality')`) === 'low');
+  await start({}); d = await ev(`(()=>{const n=nocturnia;n.stop();for(let k=0;k<40;k++)n.step(.1);let t=0;while(n.R.quality==='medium'&&t<60000){n.adapt(100);t+=100}return t})()`);
+  check('within about 2 seconds of measuring at 10 fps', d <= 2500, `${d} ms`);
+  await start({}); d = await ev(`(()=>{const n=nocturnia,R=n.R;n.stop();for(let k=0;k<40;k++)n.step(.1);for(let k=0;k<900;k++)n.adapt(k%30?16.7:700);return R.quality+' '+Math.round(R.q.scale*R.scale*100)})()`);
+  check('hitches on a fast device change nothing', d === 'medium 80', d);
   await start({ quality: 'medium' }); d = await drive(25, 6); check('so does one where Medium was only the default', d.startsWith('low'), d);
   await start({ quality: 'medium', picked: 1 }); d = await drive(66, 4); check('a picked Medium stays, at 35%', d === 'medium 35', d);
   await start({}, '&quality=medium'); d = await drive(66, 4); check('so does one from the address', d === 'medium 35', d);
