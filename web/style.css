@@ -67,7 +67,8 @@ body[data-state=paused] #menu { background: #05060baa; }
 #panel button:hover { border-color: #5cf2ffaa; }
 #go button { width: 100%; text-align: left; }
 #go .main button { background: #5cf2ff; color: #04121a; border-color: #5cf2ff; font-weight: 600; font-size: 16px; }
-#panel :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* Browsers don't count a gamepad as a keyboard: after a mouse click they would hide its marker. */
+#panel :focus-visible, body[data-device=pad] #panel :focus { outline: 2px solid #fff; outline-offset: 2px; }
 #set .row { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; }
 #set .choice { display: flex; gap: 6px; } #set .choice button { flex: 1; padding: 8px 6px; }
 #set [aria-pressed=true] { background: #5cf2ff2e; border-color: #5cf2ff; }

@@ -31,6 +31,11 @@ export default async ({ ev, shot, sleep, S }) => {
   await btn(7, 0); await ev('pad.axes[0]=0'); await tap(9); check('Start pauses', await state() === 'paused'); await shot('menu-pad');
   for (let k = 0; k < 8 && !(await ev(`document.activeElement.closest('[data-set=quality]')!==null`)); k++) await tap(13);
   await tap(15); await tap(0); check('menu works from the pad', await ev('nocturnia.R.quality') === 'medium', await ev('nocturnia.R.quality'));
+  // A setting clicked with the mouse makes the browser hide the focus marker from then on.
+  const at = await ev(`(()=>{const r=document.querySelector('[data-set=quality] [data-v=low]').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await S('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+  const marked = () => ev(`document.activeElement.closest('.row')!==null&&getComputedStyle(document.activeElement).outlineStyle==='solid'`);
+  await tap(1); await tap(9); const m0 = await marked(); await tap(13); check('the pad always sees what is selected', await state() === 'paused' && m0 && await marked());
   await ev(`document.querySelector('[data-do=drive]').focus()`); await btn(0, 1); await sleep(120); c = await ctl();
   check('A resumes without pulling the handbrake', await state() === 'play' && c.hand === 0); await btn(0, 0); await sleep(80); await btn(0, 1); await sleep(80); check('A is the handbrake', (await ctl()).hand === 1); await btn(0, 0);
   await ev('nocturnia.input.rumble(.8)'); check('crashes rumble', await ev('window.rumbled?.strongMagnitude') === .8);
