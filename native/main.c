@@ -5,6 +5,7 @@
  *     nocturnia [--seed N] [--window WxH]            the game, full screen unless a size is given
  *     nocturnia --bench 1                            the speed test, a smaller number is shorter
  *     nocturnia --script test/play.txt               presses buttons by itself and checks the result
+ *     nocturnia --sound out.wav                      checks the sound and saves it, or only checks: --sound check
  *     nocturnia --shot out.ppm --window 640x360 --quality high --at X,Z --cam Y,YAW,PITCH
  *     nocturnia --shot out.ppm --drive 5             drives for 5 seconds first
  *     nocturnia --shot out.ppm --pixels 5 --antialias 4   sharp pixels of 5x5, 4 samples each
@@ -50,7 +51,7 @@ void events(void) {
 typedef struct {
   uint32_t seed;
   const char *shot, *quality;       /**< where to save a picture, and at which quality level */
-  const char *script;
+  const char *script, *sound;
   double x, z, drive;
   double bench;                     /**< how long the speed test is, 0 to play instead */
   float cam_y, yaw, pitch;
@@ -66,6 +67,7 @@ static int parse(int argc, char **argv, Options *o) {
     else if (!strcmp(a, "--window")) sscanf(v, "%dx%d", &width, &height);
     else if (!strcmp(a, "--bench")) o->bench = atof(v);
     else if (!strcmp(a, "--script")) o->script = v;
+    else if (!strcmp(a, "--sound")) o->sound = v;
     else if (!strcmp(a, "--shot")) o->shot = v;
     else if (!strcmp(a, "--quality")) o->quality = v;
     else if (!strcmp(a, "--at")) sscanf(v, "%lf,%lf", &o->x, &o->z);
@@ -107,8 +109,16 @@ static void take_shot(const Options *o) {
   GLenum e = gl.GetError(); if (e) fail("GL error 0x%x", e);
 }
 
+/** Prints the first line of a file, if there is such a file. */
+static void say_file(const char *name, const char *path) {
+  char line[100]; FILE *f = fopen(path, "r"); if (!f) return;
+  if (fgets(line, sizeof line, f)) { line[strcspn(line, "\n")] = 0; say("%s%s", name, line); }
+  fclose(f);
+}
 /** Prints what the device is and can do. */
 static void describe(void) {
+  say_file("CPU: cores ", "/sys/devices/system/cpu/online"); say_file(", governor ", "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor");
+  say_file(", up to kHz ", "/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq"); say("\n");
   SDL_version v; SDL_GetVersion(&v); SDL_DisplayMode mode = {0}; SDL_GetCurrentDisplayMode(0, &mode);
   say("GPU: %s, %s\nVersion: %s\nShaders: %s\n", gl.GetString(GL_VENDOR), gl.GetString(GL_RENDERER), gl.GetString(GL_VERSION), gl.GetString(GL_SHADING_LANGUAGE_VERSION));
   say("Screen: %dx%d at %d Hz, SDL %d.%d.%d, video %s\n", width, height, mode.refresh_rate, v.major, v.minor, v.patch, SDL_GetCurrentVideoDriver());
@@ -118,6 +128,7 @@ static void describe(void) {
 int main(int argc, char **argv) {
   Options o = {.quality = "low", .cam_y = 2, .plain = -1, .antialias = -1}; int bad = 0;
   if (!parse(argc, argv, &o)) return 2;
+  if (o.sound) return check_sound(o.sound) ? 1 : 0;
   int playing = !o.shot && !o.bench;
   // A different city every time, but always the same one for tests.
   if (!o.seed) o.seed = playing && !o.script ? 1 + time(NULL) % 999999 : 1;

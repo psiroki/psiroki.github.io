@@ -9,11 +9,20 @@
 #include "render.h"
 #include "settings.h"
 
+Settings settings;
+
+void settings_defaults(int height) {
+  settings = (Settings){.quality = Q_MEDIUM, .antialias = -1, .fps = 60, .lights = 1, .rumble = 1, .sound = 1, .buffer = 1024};
 #ifdef HANDHELD
-Settings settings = {.quality = Q_HANDHELD, .antialias = -1, .fps = 30, .lights = 1, .rumble = 1};
+  // Few but antialiased pixels, about 160 lines of them. Tried on the RG35XXSP (480 lines) and the
+  // TrimUI Brick (768 lines), whose GPU copes with more. See PLAN.md.
+  int big = height >= 768, size = (height + 80) / 160;
+  settings.quality = big ? Q_HIGH : Q_MEDIUM; settings.antialias = 4; settings.fps = 30;
+  settings.pixels = size < 1 ? 1 : size > 5 ? 5 : size;
 #else
-Settings settings = {.quality = Q_MEDIUM, .antialias = -1, .fps = 60, .lights = 1, .rumble = 1};
+  (void)height;
 #endif
+}
 
 static FILE *open_file(const char *mode) {
   char path[1024]; char *dir = SDL_GetBasePath();
@@ -30,6 +39,8 @@ void settings_load(void) {
     else if (!strcmp(name, "pixels")) { if (n >= 0 && n <= 5) settings.pixels = n; }
     else if (!strcmp(name, "antialias")) { if (n == -1 || n == 0 || n == 2 || n == 4) settings.antialias = n; }
     else if (!strcmp(name, "rumble")) settings.rumble = n != 0;
+    else if (!strcmp(name, "sound")) settings.sound = n != 0;
+    else if (!strcmp(name, "buffer")) settings.buffer = n;
     else if (!strcmp(name, "fps")) settings.fps = n == 30 ? 30 : 60;
     else if (!strcmp(name, "lights")) settings.lights = n != 0;
   }
@@ -38,6 +49,6 @@ void settings_load(void) {
 void settings_save(void) {
   FILE *f = open_file("w"); if (!f) { say("Can't save the settings\n"); return; }
   fprintf(f, "quality %s\nresolution %d\npixels %d\nantialias %d\n", QUALITY[settings.quality].name, settings.resolution, settings.pixels, settings.antialias);
-  fprintf(f, "fps %d\nlights %d\nrumble %d\n", settings.fps, settings.lights, settings.rumble);
+  fprintf(f, "fps %d\nlights %d\nrumble %d\nsound %d\nbuffer %d\n", settings.fps, settings.lights, settings.rumble, settings.sound, settings.buffer);
   fclose(f);
 }

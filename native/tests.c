@@ -10,8 +10,42 @@
 #include "game.h"
 #include "gl.h"
 #include "input.h"
+#include "sound.h"
 #include "tests.h"
 #include "world.h"
+
+int check_sound(const char *path) {
+  enum { RATE = 48000, SECONDS = 16 };
+  static float out[RATE * SECONDS][2]; double loud[SECONDS], peak = 0; int failed = 0;
+  sound_init(RATE); double begin = now();
+  for (int f = 0; f < SECONDS * 30; f++) {
+    double t = f / 30.; Game g = {.walls = {{0, 20}, {0, 20}}};
+    if (t >= 3 && t < 8) { g.car.speed = 25; g.car.gas = t < 6; g.car.wet = .5; }
+    if (t >= 6 && t < 8) { g.car.slip = .8; g.walls[0] = (Wall){1, 6}; g.walls[1] = (Wall){1, 15}; }
+    if (f == 8 * 30) g.crash = 10;
+    if (f == 10 * 30) g.thunder = .5;
+    sound_update(&g); sound_render(out[f * RATE / 30], RATE / 30);
+  }
+  double took = now() - begin;
+  for (int s = 0; s < SECONDS; s++) {
+    double sum = 0;
+    for (int k = s * RATE; k < (s + 1) * RATE; k++) for (int c = 0; c < 2; c++) { double v = out[k][c]; if (!(fabs(v) <= 1)) failed++; sum += v * v; peak = fmax(peak, fabs(v)); }
+    loud[s] = sqrt(sum / RATE / 2); say("  second %2d: %.4f\n", s, loud[s]);
+  }
+  const struct { const char *name; int ok; } checks[] = {
+    {"every sample is valid", !failed}, {"rain can be heard standing still", loud[2] > .005}, {"full throttle is louder", loud[5] > 1.5 * loud[2]},
+    {"so are sliding and echoes", loud[7] > 1.5 * loud[2]}, {"and a crash", loud[8] > 1.25 * loud[9]}, {"thunder is louder than rain", loud[10] > 1.25 * loud[9]},
+    {"and fades", loud[15] < 1.1 * loud[9]}, {"nothing is distorted", peak < .95}};
+  for (size_t k = 0; k < sizeof checks / sizeof *checks; k++) { say("%s %s\n", checks[k].ok ? "ok  " : "FAIL", checks[k].name); failed += !checks[k].ok; }
+  say("Peak %.2f, %.2f%% of one core\n", peak, took / SECONDS * 100);
+  if (strcmp(path, "check")) {
+    FILE *f = fopen(path, "wb"); if (!f) fail("Can't write %s", path);
+    // 32-bit float samples, format 3.
+    uint32_t size = sizeof out, head[11] = {0x46464952, 36 + size, 0x45564157, 0x20746d66, 16, 3 | 2 << 16, RATE, RATE * 8, 8 | 32 << 16, 0x61746164, size};
+    fwrite(head, 4, 11, f); fwrite(out, 1, size, f); fclose(f);
+  }
+  return failed;
+}
 
 /** One test: a name for the report, the 3D resolution relative to the screen, and the settings. */
 typedef struct { const char *name; float scale; Quality q; } Test;

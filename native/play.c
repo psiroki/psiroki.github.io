@@ -15,6 +15,7 @@
 #include "play.h"
 #include "render.h"
 #include "settings.h"
+#include "sound.h"
 #include "tests.h"
 #include "ui.h"
 #include "world.h"
@@ -85,11 +86,19 @@ static void apply(void) {
   SDL_GL_SetSwapInterval(settings.fps == 30 ? 2 : 1);
 }
 
+/** Opens or closes the audio device as the player wishes, and is quiet while paused. */
+static void apply_sound(void) {
+  if (script) return;
+  if (sound_buffer() > settings.buffer) settings.buffer = sound_buffer();     // it needed the large one
+  if (settings.sound) sound_start(settings.buffer); else sound_stop();
+  sound_switch(state != PAUSED);
+}
+
 // ---------------------------------------------------------------- what the player asks for
 static void go(double x, double z, int fresh) { world_go(x, z, fresh); hud_reset(); }
 static void far_away(void) { double x = rand() / (double)RAND_MAX * 2 - 1, z = rand() / (double)RAND_MAX * 2 - 1; go(x * 5e9, z * 5e9, 1); }
 static void set_state(int s) {
-  state = s; redraw = 1; input_menu(s != PLAY);
+  state = s; redraw = 1; input_menu(s != PLAY); apply_sound();
   if (s != PLAY) menu_open(s == PAUSED); else { if (!script) settings_save(); apply(); }
   // Notes the speed of each drive, so that settings can be compared in the log.
   if (s == PAUSED && !script) { say("%.0f fps. ", fps); say_picture("That was"); }
@@ -103,7 +112,7 @@ static void handle(int action) {
       case MENU_RESET: set_state(PLAY); go(car->x, car->z, 0); break;
       case MENU_FAR: set_state(PLAY); far_away(); break;
       case MENU_CITY: set_state(PLAY); seed = 1 + rand() % 999999; world_start(seed); go(0, 0, 1); break;
-      case MENU_CHANGED: apply_picture(); break;
+      case MENU_CHANGED: apply_picture(); apply_sound(); break;
       case MENU_QUIT: quit = 1; break;
     }
     return;
@@ -115,6 +124,7 @@ static void handle(int action) {
     case ACT_RESET: go(car->x, car->z, 0); break;
     case ACT_FAR: far_away(); break;
     case ACT_LIGHTS: settings.lights = !settings.lights; break;
+    case ACT_SOUND: settings.sound = !settings.sound; apply_sound(); break;
     case ACT_FLY: if (g->flying) game_land(); else { game_fly(g->cam.x, g->cam.y + 2, g->cam.z, g->cam.yaw, g->cam.pitch); *game_controls() = (Controls){0}; } break;
   }
 }
@@ -156,7 +166,7 @@ static int run_script(double t) {
       char *op = strpbrk(arg, "=<>"); if (strcmp(what, "expect") || !op) fail("Script: %s", line);
       char sign = *op; *op = 0; want = atof(op + 1);
       int w, h; render_size(&w, &h);
-      double is = !strcmp(arg, "width") ? w : !strcmp(arg, "samples") ? render_samples() : !strcmp(arg, "rumble") ? settings.rumble : !strcmp(arg, "hand") ? game_controls()->hand
+      double is = !strcmp(arg, "width") ? w : !strcmp(arg, "samples") ? render_samples() : !strcmp(arg, "rumble") ? settings.rumble : !strcmp(arg, "sound") ? settings.sound : !strcmp(arg, "hand") ? game_controls()->hand
         : !strcmp(arg, "gas") ? game_controls()->gas : !strcmp(arg, "brake") ? game_controls()->brake : !strcmp(arg, "state") ? state : !strcmp(arg, "speed") ? g->car.speed * 3.6 : !strcmp(arg, "steer") ? g->car.steer : !strcmp(arg, "lights") ? settings.lights : !strcmp(arg, "mode") ? g->mode
         : !strcmp(arg, "fps") ? settings.fps : !strcmp(arg, "quality") ? quality : !strcmp(arg, "quit") ? quit : !strcmp(arg, "x") ? fabs(g->car.x) : !strcmp(arg, "slip") ? g->car.slip : NAN;
       ok = sign == '=' ? is == want : sign == '<' ? is < want : is > want;
@@ -169,7 +179,8 @@ static int run_script(double t) {
 int play(uint32_t first_seed, const char *script_path) {
   seed = first_seed; srand(SDL_GetPerformanceCounter());
   if (script_path && !(script = fopen(script_path, "r"))) fail("Can't read %s", script_path);
-  if (!script_path) settings_load();
+  settings_defaults(height);
+  if (!script_path) { settings_load(); if (settings.sound) sound_start(settings.buffer); }
   adapt_least(.2); apply(); world_go(0, 0, 1); set_state(START);
   const Game *g = game_state(); double last = now(), script_time = 0, due = last; int skip = 1;
   while (!quit || script) {
@@ -192,6 +203,7 @@ int play(uint32_t first_seed, const char *script_path) {
     if (state == PLAY) input_read(dt, g->car.speed, g->flying, c); else { c->gas = c->brake = c->steer = 0; c->hand = 1; }
     int loads = world_loads(); world_step(dt); double stepped = now();
     part[T_STREETS] = world_load_time(); part[T_RULES] = stepped - begin - part[T_STREETS];
+    sound_update(g);
     if (g->crash && settings.rumble) input_rumble(g->crash / 12, 120 + g->crash * 15);
     draw(dt); double drawn = now(); present();
     // If the driver ignores the swap interval, wait here. A little short, so as not to miss a refresh.
@@ -200,6 +212,6 @@ int play(uint32_t first_seed, const char *script_path) {
     if (state == PLAY && !skip && !script) count(now() - begin, part, world_loads() - loads);
     skip = 0;
   }
-  if (script) fclose(script); else { settings_save(); summary(); }
+  if (script) fclose(script); else { apply_sound(); settings_save(); summary(); sound_stop(); }
   return failed;
 }

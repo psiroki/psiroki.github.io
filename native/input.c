@@ -56,6 +56,7 @@ static void key_down(const SDL_KeyboardEvent *e) {
     case SDL_SCANCODE_T: ask(ACT_FAR); break;
     case SDL_SCANCODE_L: ask(ACT_LIGHTS); break;
     case SDL_SCANCODE_F: ask(ACT_FLY); break;
+    case SDL_SCANCODE_M: ask(ACT_SOUND); break;
     case SDL_SCANCODE_P: case SDL_SCANCODE_H: case SDL_SCANCODE_ESCAPE: ask(ACT_PAUSE); break;
     default: break;
   }

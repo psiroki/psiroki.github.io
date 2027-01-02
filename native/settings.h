@@ -12,9 +12,13 @@ typedef struct {
   int fps;                          /**< 30 or 60 */
   int lights;                       /**< headlights, 0 or 1 */
   int rumble;                       /**< whether crashes shake the controller, 0 or 1 */
+  int sound;                        /**< 0 or 1 */
+  int buffer;                       /**< samples per sound buffer. Not in the menu: see sound_start() */
 } Settings;
 extern Settings settings;
 
+/** Chooses what suits this kind of device and the height of its screen in pixels. */
+void settings_defaults(int height);
 /** Reads the file. Whatever it lacks keeps the default for this kind of device. */
 void settings_load(void);
 void settings_save(void);

@@ -62,7 +62,7 @@ if(SDL2_FOUND AND GLES3_INCLUDE AND SDL2_TTF_INCLUDE AND SDL2_TTF_LIBRARY)
   add_custom_command(OUTPUT ${FONT_C}
     COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/assets/Rajdhani-SemiBold.ttf -DOUT=${FONT_C} -DNAME=font_ttf -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
     DEPENDS assets/Rajdhani-SemiBold.ttf cmake/embed.cmake COMMENT "Embedding the font" VERBATIM)
-  add_executable(nocturnia native/main.c native/play.c native/menu.c native/hud.c native/ui.c native/input.c native/settings.c
+  add_executable(nocturnia native/main.c native/play.c native/menu.c native/hud.c native/ui.c native/input.c native/settings.c native/sound.c
     native/tests.c native/world.c native/render.c native/models.c native/shaders.c native/gl.c ${SHADERS_C} ${FONT_C})
   target_include_directories(nocturnia PRIVATE native ${SDL2_INCLUDE_DIRS} ${SDL2_TTF_INCLUDE} ${GLES3_INCLUDE})
   target_link_libraries(nocturnia ${SDL2_TTF_LIBRARY})
@@ -92,4 +92,7 @@ if(NODE AND NOT RG35XX)
   add_test(NAME city COMMAND ${NODE} test/city.mjs WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   add_test(NAME car COMMAND ${NODE} test/car.mjs WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   add_test(NAME native COMMAND ${NODE} test/native.mjs $<TARGET_FILE:native_city> WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  if(TARGET nocturnia)
+    add_test(NAME sound COMMAND nocturnia --sound check)
+  endif()
 endif()

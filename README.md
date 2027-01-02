@@ -11,13 +11,14 @@ The web version needs clang with the wasm32 target and `wasm-ld`. The native one
 
 ## The native version
 
-`build/target/nocturnia` is for Linux handhelds such as the RG35XX family, and also runs on the desktop. It has no sound yet. See `platforms/README.md` for building the handheld package.
+`build/target/nocturnia` is for Linux handhelds such as the RG35XX family, and also runs on the desktop. See `platforms/README.md` for building the handheld package.
 
 - **Without sticks:** D-pad steers, R1, R2 or B is the gas, L1 or L2 the brake, A handbrake, X lights, Y camera, Select back on the road, Start pauses. Guide, or Select + X, quits. With sticks and on the keyboard it works like the web version.
 - **Graphics page in the menu:** quality, resolution from 20%, antialiasing, frame rate, and sharp pixels from 1x to 5x. Those enlarge the picture by a whole number without blurring it, which can leave a thin black border. Start switches between driving and this page, for comparing settings.
 - `--window 640x480` runs it in a window, `--seed 7` picks a city.
 - `--bench 1` is a speed test, which writes `speedtest.txt` to the current directory.
 - `--script test/play.txt` tests the controls and menu by pressing buttons itself.
+- `--sound out.wav` checks the sound and saves 16 seconds of it.
 
 ## The web version
 
@@ -57,6 +58,7 @@ The game follows whichever device you used last, and shows on-screen controls on
 | `native/main.c` | The native program: window, command line |
 | `native/play.c` | The native game loop, and the log of slow frames |
 | `native/input.c`, `menu.c`, `hud.c`, `settings.c` | Controls, menu, display and saved settings, native |
+| `native/sound.c` | The sound, a port of `web/js/audio.js`. SDL mixes it on its own thread |
 | `native/ui.c` | Draws text and flat shapes |
 | `assets/` | The font, Rajdhani, with its licence (SIL OFL) |
 | `native/tests.c` | The speed test and the search for invalid pixels |

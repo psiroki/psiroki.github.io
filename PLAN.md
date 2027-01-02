@@ -85,7 +85,9 @@ The native version's speed test, on muOS. "Plain" shading (`PLAIN` in `shaders.g
 - **The final pass counts the most,** because it always runs at the screen's full resolution.
 - **Target: a steady 30 fps,** with plain shading and the savings: 50–60% resolution on the RG35XXSP, about 35% on the Brick.
 - **Sharp pixels and 4x antialiasing beat plain shading.** With the final pass at the small size too, about 30 fps is possible with Medium at 213x160 on the RG35XXSP and with High at 204x153 on the Brick.
+- **Defaults on handhelds:** 30 fps, 4x antialiasing and sharp pixels that give about 160 lines. Medium, or High from 768 lines up, as on the Brick. The RG35XXSP gets 28 fps that way; 2x antialiasing would only gain one.
 - **Loading streets stuttered:** about 44 ms, once a second at speed, nearly 80% of it sorting lights into the grid. The sorting is now twice as fast, and a load is spread over about 12 frames. Until it is complete, the car, traffic and lights use the old streets.
+- **The Brick stalls for 50–100 ms in some sessions,** in 7 to 10 of 1000 frames, with or without sound. In others, such as one of 7 minutes, it hardly ever does and never for more than 60 ms. The game only waits meanwhile, and the sound thread is held up too. A sound buffer of 85 ms instead of 21 ms bridges that; the game switches to it after two dropouts and remembers. The cause is unknown, but outside the game. The RG35XXSP doesn't do this.
 
 **Invalid pixels.** At the edge of a distant wall, a pixel can be evaluated metres outside it. Formulas that grow there, or `pow` with a base just below 0, give invalid numbers, and bloom spreads them over the screen. It showed as dots on the web with antialiasing, and as flashes on the Brick even without. The shaders now guard against both. `nocturnia --shot check --window 512x384` looks for such pixels.
 

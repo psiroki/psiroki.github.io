@@ -69,9 +69,17 @@
 13.5 +button dpup
 13.6 -button dpup
 13.7 expect rumble=1
+13.7 expect sound=1
 13.7 +button a
 13.8 -button a
 13.9 expect rumble=0
+
+# One up, the sound.
+13.9 +button dpup
+13.94 -button dpup
+13.94 +button dpleft
+13.98 -button dpleft
+14.0 expect sound=0
 
 # Two further up, the graphics page. Quality, then resolution: one step left of automatic is 100%.
 14.0 +button dpup

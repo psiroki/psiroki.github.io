@@ -12,7 +12,7 @@
 
 /** The rows of the main page, then from R_QUALITY on those of the graphics page. */
 enum {
-  R_DRIVE, R_RESET, R_FAR, R_CITY, R_GRAPHICS, R_LIGHTS, R_RUMBLE, R_QUIT,
+  R_DRIVE, R_RESET, R_FAR, R_CITY, R_GRAPHICS, R_LIGHTS, R_SOUND, R_RUMBLE, R_QUIT,
   R_QUALITY, R_RESOLUTION, R_PIXELS, R_ANTIALIAS, R_FPS, R_BACK, ROWS
 };
 static const int RESOLUTION[] = {0, 20, 25, 30, 35, 40, 50, 60, 75, 100}, ANTIALIAS[] = {-1, 0, 2, 4};
@@ -23,7 +23,7 @@ static int at, paused;
 static int graphics(void) { return at >= R_QUALITY; }
 /** Whether a row is on the current page. Only the pause menu can put the car back on the road. */
 static int visible(int row) { return (row >= R_QUALITY) == graphics() && (row != R_RESET || paused); }
-static int has_value(int row) { return row == R_LIGHTS || row == R_RUMBLE || (row >= R_QUALITY && row <= R_FPS); }
+static int has_value(int row) { return (row >= R_LIGHTS && row <= R_RUMBLE) || (row >= R_QUALITY && row <= R_FPS); }
 void menu_open(int is_paused) { paused = is_paused; if (!graphics()) at = R_DRIVE; }
 
 /** The value `by` steps after v in a list of n, wrapping around. */
@@ -38,6 +38,7 @@ static void change(int row, int by) {
     case R_ANTIALIAS: settings.antialias = next(ANTIALIAS, COUNT(ANTIALIAS), settings.antialias, by); break;
     case R_FPS: settings.fps = settings.fps == 30 ? 60 : 30; break;
     case R_LIGHTS: settings.lights = !settings.lights; break;
+    case R_SOUND: settings.sound = !settings.sound; break;
     case R_RUMBLE: settings.rumble = !settings.rumble; break;
   }
 }
@@ -77,16 +78,17 @@ static const char *value(int row, int width, int height) {
       else snprintf(text, sizeof text, "%dx", n);
       return text;
     case R_FPS: return settings.fps == 30 ? "30 fps" : "60 fps";
+    case R_SOUND: return settings.sound ? "On" : "Off";
     case R_RUMBLE: return settings.rumble ? "On" : "Off";
     default: return settings.lights ? "On" : "Off";
   }
 }
 void menu_draw(int width, int height, int pad, const char *status) {
   static const char *const NAME[ROWS] = {
-    "Drive", "Back onto the road", "Travel very far away", "Another city", "Graphics...", "Headlights", "Rumble", "Quit",
+    "Drive", "Back onto the road", "Travel very far away", "Another city", "Graphics...", "Headlights", "Sound", "Rumble", "Quit",
     "Quality", "Resolution", "Pixels", "Antialiasing", "Frame rate", "Back"};
   static const char *const HELP[2][3] = {
-    {"WASD or arrows drive   Space handbrake   C camera", "R back on the road   L lights   T far away   F fly", "Drag to look around   Esc pause"},
+    {"WASD or arrows drive   Space handbrake   C camera", "R back on the road   L lights   T far away   F fly", "Drag to look around   M sound   Esc pause"},
     {"D-pad steer   R1 R2 B gas   L1 L2 brake   A handbrake", "X lights   Y camera   Select back on the road", "Start pause   Guide or Select + X quit"}};
   static const char *const GRAPHICS_HELP[2][3] = {
     {"Sharp pixels set the resolution themselves.", "A new quality takes effect when you drive.", "P drive and back here   Esc back"},

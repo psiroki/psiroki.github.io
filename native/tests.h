@@ -19,5 +19,12 @@ void speed_test(double length);
  * @return how many problems were found with the guards
  */
 int check_pixels(int count);
+/**
+ * Makes 16 seconds of sound without a device: standing, full throttle, sliding between walls, a
+ * crash, thunder. Checks how loud each part is.
+ * @param path where to save it as a WAV file, or "check" not to
+ * @return how many checks failed
+ */
+int check_sound(const char *path);
 /** Saves the current picture as a PPM file. */
 void save_shot(const char *path);

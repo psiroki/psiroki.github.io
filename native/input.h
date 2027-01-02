@@ -8,7 +8,7 @@
 
 /** What a button press asks for: the first group while driving, the second in the menu. */
 enum {
-  ACT_NONE, ACT_PAUSE, ACT_CAMERA, ACT_RESET, ACT_FAR, ACT_LIGHTS, ACT_FLY,
+  ACT_NONE, ACT_PAUSE, ACT_CAMERA, ACT_RESET, ACT_FAR, ACT_LIGHTS, ACT_FLY, ACT_SOUND,
   NAV_UP, NAV_DOWN, NAV_LEFT, NAV_RIGHT, NAV_SELECT, NAV_BACK,
   NAV_RESUME                        /**< straight back to driving, from any page */
 };
